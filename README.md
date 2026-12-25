@@ -35,7 +35,7 @@ The executable version of this example is [examples/oidc-client-quickstart.rkt](
 
 ## API documentation
 
-Rendered locally with `raco docs`, or read [oidc-client-doc/scribblings/oidc-client.scrbl](oidc-client-doc/scribblings/oidc-client.scrbl). Issuer rules follow OpenID Connect Discovery 1.0 section 4 and BCP 212 section 3: https scheme, host present, no userinfo/query/fragment; path and port are significant. Discovery follows Discovery sections 4.1–4.3: the document's issuer must be identical to the requested issuer, required endpoints must be https URLs, and the fetch accepts only a 200 `application/json` response of at most 1 MiB (redirects are not followed).
+Rendered locally with `raco docs`, or read [oidc-client-doc/scribblings/oidc-client.scrbl](oidc-client-doc/scribblings/oidc-client.scrbl). Issuer rules follow OpenID Connect Discovery 1.0 section 4 and BCP 212 section 3: https scheme, host present, no userinfo/query/fragment; path and port are significant. Discovery follows Discovery sections 4.1–4.3: the document's issuer must be identical to the requested issuer, required endpoints must be https URLs, and the fetch accepts only a 200 `application/json` response of at most 1 MiB (redirects are not followed; the fetch is cut off after 30 seconds unless you pass `#:timeout`).
 
 ## Development
 

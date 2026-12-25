@@ -13,8 +13,10 @@
   raw document; `exn:fail:oidc` carries a problem symbol and detail in
   place of stringly-typed failures.
 - Transport hardening in the default fetch: status 200 only, redirects
-  not followed, `application/json` content type, 1 MiB body cap.
-- Tests: 144 checks (offline getter stubs; per-rule negative fixtures
+  not followed, `application/json` content type, 1 MiB body cap, and a
+  30 s deadline (`#:timeout`) that shuts the connection down instead of
+  leaving it in the background.
+- Tests: 148 checks (offline getter stubs; per-rule negative fixtures
   including trailing-slash and foreign-host issuer mismatches).
 - Quickstart covers discovery offline; manual, READMEs and SECURITY
   updated.

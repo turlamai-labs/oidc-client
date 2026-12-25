@@ -96,7 +96,8 @@ available through @racket[provider-metadata-raw].
 ]}
 
 @defproc[(fetch-discovery-document [issuer string?]
-                                   [#:get discovery-getter/c http-get])
+                                   [#:get discovery-getter/c http-get]
+                                   [#:timeout positive? 30])
          jsexpr?]{
 
 Fetches the discovery document for @racket[issuer] from
@@ -108,7 +109,11 @@ JSON) and leaves field validation to
 
 @racket[get] performs one HTTP GET on a URL string and returns the
 status code, the header lines (without the status line) and the body;
-pass a stub to work offline or to record the request.
+pass a stub to work offline or to record the request. The call must
+finish within @racket[timeout] seconds (connection, headers and body
+alike); otherwise the connection is shut down and a
+@racket['timeout] problem is raised, so nothing keeps running in the
+background.
 
 @racketblock[
 (define get
@@ -118,7 +123,8 @@ pass a stub to work offline or to record the request.
 ]}
 
 @defproc[(discover-issuer [issuer string?]
-                          [#:get discovery-getter/c http-get])
+                          [#:get discovery-getter/c http-get]
+                          [#:timeout positive? 30])
          provider-metadata?]{
 
 Fetches and validates in one step; the network is touched only here,
@@ -167,6 +173,8 @@ that integration lands.
 @item{@racket['too-large]: body above 1 MiB (detail: the size).}
 @item{@racket['not-json]: body is not UTF-8 JSON.}
 @item{@racket['network]: the HTTP getter raised (detail: its message).}
+@item{@racket['timeout]: the getter did not finish within
+@racket[#:timeout] seconds (detail: the deadline).}
 @item{@racket['not-object]: the document is not a JSON object.}
 @item{@racket['issuer-mismatch]: the document issuer differs from the
 requested issuer (detail: the document issuer).}
@@ -187,5 +195,4 @@ The contract on @racket[#:get]:
 Later slices add JWKS retrieval with caching and rotation, the
 authorization-code + PKCE flow (web redirect, native loopback, CLI
 device flow), ID-token verification via @litchar{jose}, and
-@litchar{keel}-structured errors. The default discovery fetch has no
-timeout; callers that need one should pass their own @racket[#:get].
+@litchar{keel}-structured errors.

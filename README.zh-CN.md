@@ -35,7 +35,7 @@ raco pkg install https://github.com/turlamai-labs/oidc-client.git
 
 ## API 文档
 
-本地 `raco docs` 渲染,或直接读 [oidc-client-doc/scribblings/oidc-client.scrbl](oidc-client-doc/scribblings/oidc-client.scrbl)。issuer 规则遵循 OpenID Connect Discovery 1.0 第 4 节与 BCP 212 第 3 节:https scheme、必须有 host、不带 userinfo/query/fragment;path 与端口有意义。发现遵循 Discovery 第 4.1–4.3 节:文档 issuer 必须与请求 issuer 完全一致,必需端点必须是 https URL,拉取只接受 200 的 `application/json` 响应且不超过 1 MiB(不跟随重定向)。
+本地 `raco docs` 渲染,或直接读 [oidc-client-doc/scribblings/oidc-client.scrbl](oidc-client-doc/scribblings/oidc-client.scrbl)。issuer 规则遵循 OpenID Connect Discovery 1.0 第 4 节与 BCP 212 第 3 节:https scheme、必须有 host、不带 userinfo/query/fragment;path 与端口有意义。发现遵循 Discovery 第 4.1–4.3 节:文档 issuer 必须与请求 issuer 完全一致,必需端点必须是 https URL,拉取只接受 200 的 `application/json` 响应且不超过 1 MiB(不跟随重定向;默认 30 秒超时,可用 `#:timeout` 调整)。
 
 ## 开发
 

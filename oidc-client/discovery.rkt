@@ -24,9 +24,10 @@
   [exn:fail:oidc-problem (-> exn:fail:oidc? discovery-problem/c)]
   [exn:fail:oidc-detail (-> exn:fail:oidc? any/c)]
   [discovery-url (-> string? string?)]
-  [fetch-discovery-document (->* (string?) (#:get discovery-getter/c) jsexpr?)]
+  [fetch-discovery-document
+   (->* (string?) (#:get discovery-getter/c #:timeout positive?) jsexpr?)]
   [parse-provider-metadata (-> jsexpr? string? provider-metadata?)]
-  [discover-issuer (->* (string?) (#:get discovery-getter/c) provider-metadata?)]
+  [discover-issuer (->* (string?) (#:get discovery-getter/c #:timeout positive?) provider-metadata?)]
   [provider-metadata? (-> any/c boolean?)]
   [provider-metadata-issuer (-> provider-metadata? string?)]
   [provider-metadata-authorization-endpoint (-> provider-metadata? string?)]
@@ -49,9 +50,11 @@
 ;;   bad-field     a present field has the wrong shape
 ;;   response-types  response_types_supported lacks "code"
 ;;   network       the HTTP getter raised
+;;   timeout       the HTTP getter did not finish within the deadline
 (define discovery-problem/c
   (or/c 'http-status 'content-type 'too-large 'not-json 'not-object
-         'issuer-mismatch 'missing-field 'bad-field 'response-types 'network))
+         'issuer-mismatch 'missing-field 'bad-field 'response-types 'network
+         'timeout))
 
 (struct exn:fail:oidc exn:fail (problem detail)
   #:extra-constructor-name make-exn:fail:oidc
@@ -69,7 +72,8 @@
       [(missing-field) (format "missing required field ~a" detail)]
       [(bad-field) (format "field ~a has an invalid value" detail)]
       [(response-types) "response_types_supported must include code"]
-      [(network) (format "network failure: ~a" detail)]))
+      [(network) (format "network failure: ~a" detail)]
+      [(timeout) (format "getter did not finish within ~a seconds" detail)]))
   (raise (make-exn:fail:oidc
           (format "~a: ~a" who description)
           (current-continuation-marks)
@@ -183,6 +187,29 @@
 
 (define max-discovery-document-bytes (* 1024 1024))
 
+;; Default deadline for one discovery fetch, in seconds.
+(define default-discovery-timeout 30)
+
+;; Runs thunk in a thread under its own custodian and waits at most
+;; seconds. On expiry the custodian is shut down, which closes the
+;; sockets the thread opened, and 'timeout is raised; nothing keeps
+;; running in the background.
+(define (call-with-deadline who seconds thunk)
+  (define cust (make-custodian))
+  (define done (make-channel))
+  (parameterize ([current-custodian cust])
+    (thread
+     (lambda ()
+       (with-handlers ([exn:fail? (lambda (e) (channel-put done (cons #f e)))])
+         (channel-put done (cons #t (call-with-values thunk list)))))))
+  (define result (sync/timeout seconds done))
+  (cond
+    [(not result)
+     (custodian-shutdown-all cust)
+     (oidc-fail who 'timeout seconds)]
+    [(car result) (apply values (cdr result))]
+    [else (raise (cdr result))]))
+
 ;; Default getter. Redirects are not followed: a 3xx surfaces as
 ;; http-status, so metadata is never read from a URL the client did not
 ;; derive from the issuer itself.
@@ -209,11 +236,15 @@
 
 ;; Fetches the discovery document for issuer and returns the parsed
 ;; JSON value. Transport checks only; field validation is
-;; parse-provider-metadata.
-(define (fetch-discovery-document issuer #:get [get http-get])
+;; parse-provider-metadata. The getter must finish within timeout
+;; seconds, counted from the call.
+(define (fetch-discovery-document issuer
+                                  #:get [get http-get]
+                                  #:timeout [timeout default-discovery-timeout])
   (define who 'fetch-discovery-document)
   (define url (discovery-url issuer))
-  (define-values (status headers body) (get url))
+  (define-values (status headers body)
+    (call-with-deadline who timeout (lambda () (get url))))
   (unless (= status 200) (oidc-fail who 'http-status status))
   (define content-type (header-ref headers "Content-Type"))
   (define media-type (and content-type (string-trim (car (string-split content-type ";")))))
@@ -226,5 +257,9 @@
 
 ;; Fetches and validates in one step; the network happens only here,
 ;; at the caller's explicit request.
-(define (discover-issuer issuer #:get [get http-get])
-  (parse-provider-metadata (fetch-discovery-document issuer #:get get) issuer))
+(define (discover-issuer issuer
+                         #:get [get http-get]
+                         #:timeout [timeout default-discovery-timeout])
+  (parse-provider-metadata
+   (fetch-discovery-document issuer #:get get #:timeout timeout)
+   issuer))

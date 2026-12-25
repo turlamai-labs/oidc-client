@@ -245,6 +245,19 @@
   (define-values (get _) (make-getter #:body (make-bytes (add1 (* 1024 1024)) 32)))
   (check-oidc-failure (lambda () (fetch-discovery-document issuer #:get get)) 'too-large))
 
+;; The getter must finish within the deadline; a slow one is cut off.
+(let ()
+  (define slow-get
+    (lambda (url)
+      (sleep 10)
+      (values 200 '("Content-Type: application/json") #"{}")))
+  (define started (current-inexact-milliseconds))
+  (check-oidc-failure
+   (lambda () (fetch-discovery-document issuer #:get slow-get #:timeout 0.2))
+   'timeout 0.2)
+  (check-true (< (- (current-inexact-milliseconds) started) 5000)
+              "a slow getter must not run to completion"))
+
 ;; -- discover-issuer -------------------------------------------------------
 
 (let ()
