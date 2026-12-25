@@ -48,6 +48,9 @@ raco pkg install https://github.com/turlamai-labs/oidc-client.git
                           metadata "client-1" keys))
 (id-token-subject (token-response-id-token tokens))
 
+;; Later: refresh the session with the grant (RFC 6749 section 6).
+(define tokens (refresh-tokens metadata "client-1" (token-response-refresh-token tokens) keys))
+
 ;; Native apps: a single-use loopback listener supplies the redirect URI.
 (define listener (make-loopback-listener))
 (define native-request

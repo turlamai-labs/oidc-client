@@ -512,9 +512,25 @@ and description); a response missing or misshaping
 raises @racket['invalid-token-response] naming the field; the ID token
 is verified against @racket[keys] with the request's nonce.}
 
+@defproc[(refresh-tokens [metadata provider-metadata?] [client-id string?]
+                        [refresh-token string?] [keys jwks-client?]
+                        [#:scope scope (or/c #f (listof string?)) #f]
+                        [#:post post http-postter/c http-post]
+                        [#:timeout timeout positive? 30]
+                        [#:now now clock/c current-seconds]
+                        [#:algorithms algorithms (listof symbol?) '(RS256)])
+         token-response?]{
+The refresh grant (RFC 6749 section 6): posts @litchar{grant_type=refresh_token},
+the refresh token and the client id, plus @racket[scope] when given.
+Errors follow @racket[exchange-code]. The ID token of a refresh response
+is optional (OpenID Connect Core 1.0 section 12.2): when the provider
+sends one it is verified against @racket[keys] (without a nonce), and
+@racket[token-response-id-token] is @racket[#f] when it sends none. The
+caller should keep the refresh token that comes back, if any.}
+
 @defstruct*[token-response ([access-token string?] [token-type string?]
                             [expires-in (or/c #f exact-integer?)] [refresh-token (or/c #f string?)]
-                            [id-token id-token?] [raw hash?])]{
+                            [id-token (or/c #f id-token?)] [raw hash?])]{
 The verified token response; @racket[raw] is the parsed document.}
 
 @racketblock[
@@ -523,6 +539,8 @@ The verified token response; @racket[raw] is the parsed document.}
 (define tokens (complete-authorization request (parse-authorization-response query)
                                         metadata "client-1" keys))
 (id-token-subject (token-response-id-token tokens))
+
+(define tokens (refresh-tokens metadata "client-1" (token-response-refresh-token tokens) keys))
 ]
 
 @history[#:changed "0.6" @elem{Added.}]}
@@ -606,6 +624,6 @@ The grant as started; show @racket[user-code] and @racket[verification-uri]
 @section{Roadmap}
 
 The slices of turlamai-labs/jose#1 have landed: discovery, JWKS, ID-token
-validation, keel errors, code + PKCE (web and loopback) and device flow.
-Next: refresh-token grant, a reference CLI against the family IdP,
-and catalog publication with @litchar{jose} and @litchar{keel}.
+validation, keel errors, code + PKCE (web and loopback), device flow and
+the refresh grant. Next: a reference CLI against the family IdP, and
+catalog publication with @litchar{jose} and @litchar{keel}.

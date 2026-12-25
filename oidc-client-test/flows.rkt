@@ -5,7 +5,7 @@
 ;; nonce binding, the device grant polling loop and the loopback
 ;; listener driven by a real local TCP client.
 
-(require rackunit racket/string racket/list racket/tcp racket/match racket/port json net/url
+(require rackunit racket/string racket/list racket/tcp racket/match racket/port json net/url net/uri-codec
          jose jose/sha2
          oidc-client)
 
@@ -213,6 +213,48 @@
                                                 (metadata) client-id keys #:post post-wrong-nonce
                                                 #:now (lambda () now) #:algorithms '(HS256))))
               'nonce-mismatch)
+
+;; -- refresh grant -------------------------------------------------------------
+
+;; grant_type=refresh_token with the token and client; scope only when asked.
+(define-values (post-refresh refresh-requests)
+  (make-poster `((200 ,(hasheq 'access_token "at-2" 'token_type "Bearer" 'expires_in 3000)))))
+(define refreshed
+  (refresh-tokens (metadata) client-id "rt-1" keys
+                  #:scope '("openid") #:post post-refresh #:now (lambda () now) #:algorithms '(HS256)))
+(check-equal? (token-response-access-token refreshed) "at-2")
+(check-equal? (token-response-expires-in refreshed) 3000)
+;; No ID token in a refresh response (Core 1.0 section 12.2 makes it
+;; optional): the slot is #f rather than an error.
+(check-false (token-response-id-token refreshed))
+(define refresh-body
+  (for/hash ([p (in-list (form-urlencoded->alist (bytes->string/utf-8 (cadr (car (refresh-requests))))))])
+    (values (symbol->string (car p)) (cdr p))))
+(check-equal? (hash-ref refresh-body "grant_type") "refresh_token")
+(check-equal? (hash-ref refresh-body "refresh_token") "rt-1")
+(check-equal? (hash-ref refresh-body "client_id") client-id)
+(check-equal? (hash-ref refresh-body "scope") "openid")
+(define-values (post-refresh-plain plain-requests)
+  (make-poster `((200 ,(token-doc)))))
+(define refreshed-with-id-token
+  (refresh-tokens (metadata) client-id "rt-1" keys
+                  #:post post-refresh-plain #:now (lambda () now) #:algorithms '(HS256)))
+(check-equal? (id-token-subject (token-response-id-token refreshed-with-id-token)) "user-1")
+(check-false (hash-has-key? (for/hash ([p (in-list (form-urlencoded->alist (bytes->string/utf-8 (cadr (car (plain-requests))))))])
+                              (values (symbol->string (car p)) (cdr p)))
+                            "scope"))
+;; An ID token sent in a refresh response is still verified.
+(define-values (post-refresh-bad _r9) (make-poster `((200 ,(hasheq 'access_token "at" 'token_type "Bearer" 'id_token "not-a-jwt")))))
+(check-equal? (problem (lambda () (refresh-tokens (metadata) client-id "rt-1" keys
+                                                  #:post post-refresh-bad #:now (lambda () now) #:algorithms '(HS256))))
+              'token-malformed)
+;; invalid_grant and friends are token-endpoint errors; a bad scope is
+;; the caller's contract violation.
+(define-values (post-stale _r10) (make-poster `((400 ,(hasheq 'error "invalid_grant")))))
+(check-equal? (problem (lambda () (refresh-tokens (metadata) client-id "rt-1" keys #:post post-stale)))
+              'token-endpoint-error)
+(check-exn exn:fail:contract? (lambda () (refresh-tokens (metadata) client-id "rt-1" keys #:scope "openid" #:post post-stale)))
+(check-exn exn:fail:contract? (lambda () (refresh-tokens (metadata) client-id "" keys #:post post-stale)))
 
 ;; -- device flow --------------------------------------------------------------
 

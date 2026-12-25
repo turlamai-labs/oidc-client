@@ -116,7 +116,7 @@
 (printf "authorization url host: ~a\n" (url-host (string->url (authorization-request-url request))))
 
 (define (token-response-document)
-  (hasheq 'access_token "at-1" 'token_type "Bearer" 'expires_in 3600
+  (hasheq 'access_token "at-1" 'token_type "Bearer" 'expires_in 3600 'refresh_token "rt-1"
           'id_token (jws-sign
                      (string->bytes/utf-8
                       (jsexpr->string (hasheq 'iss issuer 'sub "user-1" 'aud client-id
@@ -144,6 +144,20 @@
                          metadata client-id oct-keys
                          #:post code-poster #:now (lambda () now) #:algorithms '(HS256))
   (error 'quickstart "a foreign state should be rejected"))
+
+;; Refresh grant (RFC 6749 section 6): no ID token required in the
+;; answer; the access token comes back.
+(define refreshed
+  (refresh-tokens metadata client-id (token-response-refresh-token tokens) oct-keys
+                  #:post (lambda (url body headers)
+                           (values 200 json-headers
+                                   (string->bytes/utf-8
+                                    (jsexpr->string (hasheq 'access_token "at-2" 'token_type "Bearer" 'expires_in 3000)))))
+                  #:now (lambda () now) #:algorithms '(HS256)))
+(unless (and (string=? (token-response-access-token refreshed) "at-2")
+             (not (token-response-id-token refreshed)))
+  (error 'quickstart "the refresh grant should return the new access token"))
+(printf "refreshed access token: ~a\n" (token-response-access-token refreshed))
 
 ;; Native apps: a loopback listener is a valid redirect and is
 ;; single-use (the flows test drives it with a real local client).

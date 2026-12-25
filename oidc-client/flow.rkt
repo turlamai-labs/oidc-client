@@ -50,8 +50,13 @@
   [token-response-token-type (-> token-response? string?)]
   [token-response-expires-in (-> token-response? (or/c #f exact-integer?))]
   [token-response-refresh-token (-> token-response? (or/c #f string?))]
-  [token-response-id-token (-> token-response? id-token?)]
-  [token-response-raw (-> token-response? hash?)]))
+  [token-response-id-token (-> token-response? (or/c #f id-token?))]
+  [token-response-raw (-> token-response? hash?)]
+  [refresh-tokens
+   (->* (provider-metadata? string? string? jwks-client?)
+        (#:scope (or/c #f (listof string?)) #:post http-postter/c #:timeout positive?
+         #:now clock/c #:algorithms (listof symbol?))
+        token-response?)]))
 
 ;; RFC 6749 section 3.1.2.3 / BCP 212 section 7.3: https everywhere,
 ;; except the loopback redirect of a native app.
@@ -151,7 +156,8 @@
 (struct token-response (access-token token-type expires-in refresh-token id-token raw)
   #:transparent)
 
-(define (parse-token-response who issuer doc client-id keys nonce now algorithms)
+(define (parse-token-response who issuer doc client-id keys nonce now algorithms
+                             [require-id-token? #t])
   (define (string-field name [optional? #f])
     (define v (hash-ref doc name #f))
     (cond
@@ -169,14 +175,43 @@
         [(and (exact-integer? v) (positive? v)) v]
         [else (oidc-fail who 'invalid-token-response 'expires_in)])))
   (define refresh-token (string-field 'refresh_token #t))
-  (define id-token-string (string-field 'id_token))
+  (define id-token-string (string-field 'id_token (not require-id-token?)))
   (define id-token
-    (verify-id-token id-token-string issuer client-id keys
-                     #:algorithms algorithms #:now now #:nonce nonce))
+    (and id-token-string
+         (verify-id-token id-token-string issuer client-id keys
+                         #:algorithms algorithms #:now now #:nonce nonce)))
   (token-response access-token token-type expires-in refresh-token id-token doc))
 
 ;; Shared with the device flow; not part of the public surface.
 (provide parse-token-response)
+
+;; RFC 6749 section 6: the refresh grant. The refreshed ID token (when
+;; the provider sends one, Core 1.0 section 12.2) is verified like any
+;; other; the caller compares its subject with the original session.
+(define (refresh-tokens metadata client-id refresh-token keys
+                        #:scope [scope #f]
+                        #:post [post http-post]
+                        #:timeout [timeout default-http-timeout]
+                        #:now [now current-seconds]
+                        #:algorithms [algorithms '(RS256)])
+  (define who 'refresh-tokens)
+  (unless (and (string? refresh-token) (positive? (string-length refresh-token)))
+    (raise-arguments-error who "expected a non-empty refresh token" "refresh-token" refresh-token))
+  (unless (or (not scope) (and (list? scope) (andmap string? scope)))
+    (raise-arguments-error who "expected #f or a list of scope strings" "scope" scope))
+  (define params
+    `((grant_type . "refresh_token")
+      (refresh_token . ,refresh-token)
+      (client_id . ,client-id)
+      ,@(if scope `((scope . ,(string-join scope " "))) '())))
+  (define-values (status doc)
+    (post-json who (provider-metadata-token-endpoint metadata)
+               (string->bytes/utf-8 (alist->form-urlencoded params)) '() post timeout))
+  (cond
+    [(= status 200)
+     (parse-token-response who (provider-metadata-issuer metadata) doc client-id keys #f now algorithms #f)]
+    [(hash? doc) (oauth-error who doc)]
+    [else (oidc-fail who 'http-status status)]))
 
 (define (exchange-code metadata client-id code pkce redirect-uri keys
                        #:nonce [nonce #f]
