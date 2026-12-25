@@ -2,11 +2,12 @@
 
 OpenID Connect relying-party client for Racket: issuer validation, provider metadata discovery, JWKS handling, the authorization-code flow with PKCE, device authorization for CLIs, and ID-token validation — against any conformant OIDC provider.
 
-Status: pre-release (0.2 ships issuer validation and provider metadata discovery; JWKS/flows/token validation land slice by slice). Not yet published on the Racket package catalog; install from this repository. Racket 9.0+; no system dependencies. Cryptographic primitives come from the companion [jose](https://github.com/turlamai-labs/jose) package.
+Status: pre-release (0.3 ships issuer validation, provider metadata discovery and JWKS caching/key selection; flows and ID-token validation land slice by slice). Not yet published on the Racket package catalog; install from this repository. Racket 9.0+; no system dependencies. Cryptographic primitives and JWK parsing come from the companion [jose](https://github.com/turlamai-labs/jose) package, which is not on the catalog yet either, so install it first.
 
 ## Install
 
 ```sh
+raco pkg install --auto https://github.com/turlamai-labs/jose.git
 raco pkg install https://github.com/turlamai-labs/oidc-client.git
 ```
 
@@ -27,6 +28,12 @@ raco pkg install https://github.com/turlamai-labs/oidc-client.git
 ;; Network happens only when you ask for it; the document must name the issuer.
 (define metadata (discover-issuer "https://id.example.com"))
 (provider-metadata-authorization-endpoint metadata)
+
+;; Keys are cached and refreshed on age; an unknown kid triggers one
+;; rate-limited refetch so rotation is picked up.
+(define keys (make-jwks-client (provider-metadata-jwks-uri metadata)))
+(define key (jwks-client-key keys "key-1" #:alg "RS256"))
+(jwk->verification-key key) ; for jose's jws-verify
 ```
 
 `discover-issuer` raises `exn:fail:oidc` with a problem symbol (for example `'issuer-mismatch` or `'missing-field`) when the provider's metadata does not satisfy the rules; pass `#:get` to supply your own HTTP getter.

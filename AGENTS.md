@@ -14,8 +14,11 @@ later by the family IdP with an issuer-URL change only.
 
 ## Source map
 
-- `oidc-client/issuer.rkt` — issuer validation (Discovery §4, BCP 212 §3)
-- `oidc-client/discovery.rkt` — well-known URL, document validation (issuer match, required fields), explicit fetch with injectable getter; `exn:fail:oidc` problem symbols
+- `oidc-client/issuer.rkt` — issuer and endpoint validation (Discovery §4, BCP 212 §3)
+- `oidc-client/error.rkt` — `exn:fail:oidc` problem symbols, shared `oidc-fail`
+- `oidc-client/http.rkt` — the only HTTP path: default getter (no redirects), deadline, JSON transport checks
+- `oidc-client/discovery.rkt` — well-known URL, document validation (issuer match, required fields), explicit fetch with injectable getter
+- `oidc-client/jwks.rkt` — JWKS fetch/cache (injected clock), refresh on age, rate-limited refetch on unknown kid, kid/alg/use selection
 - `oidc-client/main.rkt` — public re-exports; modules land slice by slice
 - `oidc-client-test/` — behavior fixtures (positive and per-rule negative)
 - `oidc-client-doc/` — Scribble manual
@@ -24,6 +27,7 @@ later by the family IdP with an issuer-URL change only.
 ## Required checks
 
 ```sh
+raco pkg install --auto https://github.com/turlamai-labs/jose.git  # once; jose is not on the catalog yet
 raco pkg install --auto --link .        # once, from the repo root
 raco test -p oidc-client
 raco setup --doc-index --check-pkg-deps --pkgs oidc-client
@@ -32,7 +36,7 @@ racket examples/oidc-client-quickstart.rkt
 
 ## Family contracts
 
-- Pure Racket on `base` + `net-lib`; `rackunit-lib` is a runtime dep because tests ship in-package.
+- Pure Racket on `base` + `net-lib` + `jose`; `rackunit-lib` is a runtime dep because tests ship in-package.
 - Token/JWK crypto comes from `jose`, never reimplemented here.
 - Errors are keel-structured values once flows land; no stringly-typed failures in public APIs.
 - No provider-private APIs: everything goes through OIDC, so the issuer is a configuration line.

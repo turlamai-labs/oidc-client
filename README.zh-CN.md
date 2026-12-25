@@ -27,6 +27,11 @@ raco pkg install https://github.com/turlamai-labs/oidc-client.git
 ;; 只有显式调用才走网络;文档里的 issuer 必须与请求的一致
 (define metadata (discover-issuer "https://id.example.com"))
 (provider-metadata-authorization-endpoint metadata)
+
+;; 密钥集有缓存,按时间刷新;遇到未知 kid 会限频刷新一次以跟上轮换
+(define keys (make-jwks-client (provider-metadata-jwks-uri metadata)))
+(define key (jwks-client-key keys "key-1" #:alg "RS256"))
+(jwk->verification-key key) ; 交给 jose 的 jws-verify
 ```
 
 提供方元数据不满足规则时,`discover-issuer` 抛出带 problem symbol 的 `exn:fail:oidc`(如 `'issuer-mismatch`、`'missing-field`);可用 `#:get` 注入自己的 HTTP getter。

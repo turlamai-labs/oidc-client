@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.3
+
+- JWKS handling: `make-jwks-client` owns the cache (no global state,
+  injected clock), `jwks-client-keys` fetches when empty or older than
+  `#:refresh-seconds` (`#:force?` to bypass), `jwks-client-refresh!`
+  fetches now, `jwks-client-key` selects by kid with the key's `alg`
+  and `use` honoured and triggers one rate-limited refetch
+  (`#:min-refetch-seconds`) on an unknown kid. Keys `jose` cannot
+  parse are skipped; a set without a usable key raises `jwks-empty`
+  and leaves the previous cache in place.
+- `jose` is now a dependency (JWK parsing); CI installs it from
+  GitHub until it reaches the package catalog.
+- Shared internals: `error.rkt` (problem symbols, `jwks-empty`,
+  `unknown-kid`, `ambiguous-kid`) and `http.rkt` (getter contract,
+  default getter, deadline, JSON transport checks) used by discovery
+  and JWKS; `valid-endpoint?` / `check-endpoint` exported from the
+  issuer module.
+- Tests: 190 checks (65 on JWKS with an injected clock and getter).
+
 ## 0.2
 
 - Provider metadata discovery (OpenID Connect Discovery 1.0 sections

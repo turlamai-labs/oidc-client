@@ -3,7 +3,7 @@
 ;; Committed quickstart; CI runs this file verbatim. It never touches
 ;; the network: discovery is shown on a parsed document.
 
-(require json oidc-client)
+(require json jose/jwk oidc-client)
 
 (printf "family issuer valid: ~a\n" (valid-issuer? "https://id.jrtx.site"))
 (printf "checked: ~a\n" (check-issuer "https://id.jrtx.site"))
@@ -36,5 +36,21 @@
                      (error 'quickstart "expected an issuer-mismatch problem")))])
   (parse-provider-metadata (hash-set metadata-document 'issuer "https://evil.example.com") issuer)
   (error 'quickstart "issuer mismatch should be rejected"))
+
+;; JWKS: an injected getter keeps the quickstart offline; the cache is
+;; refreshed on age and on an unknown kid.
+(define keys-fetched 0)
+(define jwks-getter
+  (lambda (url)
+    (set! keys-fetched (add1 keys-fetched))
+    (values 200
+            '("Content-Type: application/json")
+            (string->bytes/utf-8
+             "{\"keys\": [{\"kty\": \"RSA\", \"kid\": \"key-1\", \"alg\": \"RS256\", \"use\": \"sig\", \"n\": \"opaque-modulus-bytes\", \"e\": \"AQAB\"}]}"))))
+(define keys (make-jwks-client (provider-metadata-jwks-uri metadata) #:get jwks-getter))
+(printf "kid selected: ~a\n" (jwk-kid (jwks-client-key keys "key-1" #:alg "RS256")))
+(printf "cached keys: ~a (~a fetch)\n" (length (jwks-client-keys keys)) keys-fetched)
+(unless (= keys-fetched 1)
+  (error 'quickstart "a fresh cache should not refetch"))
 
 (displayln "quickstart ok")

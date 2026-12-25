@@ -33,6 +33,8 @@ jobs:
           distribution: full
           variant: CS
           version: ${{ matrix.racket }}
+      - name: Install jose (not on the package catalog yet)
+        run: raco pkg install --auto --no-docs https://github.com/turlamai-labs/jose.git
       - name: Install package
         run: raco pkg install --auto --no-docs --name oidc-client --link
       - name: Test

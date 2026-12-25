@@ -4,9 +4,9 @@
 ;; by slice (discovery, JWKS, flows, token validation), each landing
 ;; with keel-typed errors and behavior tests before it is re-exported.
 
-(require "issuer.rkt" "discovery.rkt")
+(require "issuer.rkt" "error.rkt" "discovery.rkt" "jwks.rkt")
 
 (provide oidc-client-version
-         (all-from-out "issuer.rkt" "discovery.rkt"))
+         (all-from-out "issuer.rkt" "error.rkt" "discovery.rkt" "jwks.rkt"))
 
-(define oidc-client-version "0.2")
+(define oidc-client-version "0.3")
