@@ -40,13 +40,19 @@
 ;;   nonce-mismatch   nonce claim differs from the expected nonce
 ;;   missing-claim    a required claim is absent (detail: claim name)
 ;;   invalid-claim    a present claim has the wrong shape (detail: name)
+(define oidc-problems
+  '(http-status content-type too-large not-json timeout network
+    not-object issuer-mismatch missing-field bad-field response-types
+    jwks-empty unknown-kid ambiguous-kid
+    token-malformed unsupported-header alg-not-allowed signature
+    audience-mismatch azp-mismatch expired not-yet-valid issued-in-future
+    nonce-mismatch missing-claim invalid-claim))
+
+(define (oidc-problem? v)
+  (and (symbol? v) (memv v oidc-problems) #t))
+
 (define oidc-problem/c
-  (or/c 'http-status 'content-type 'too-large 'not-json 'timeout 'network
-         'not-object 'issuer-mismatch 'missing-field 'bad-field 'response-types
-         'jwks-empty 'unknown-kid 'ambiguous-kid
-         'token-malformed 'unsupported-header 'alg-not-allowed 'signature
-         'audience-mismatch 'azp-mismatch 'expired 'not-yet-valid 'issued-in-future
-         'nonce-mismatch 'missing-claim 'invalid-claim))
+  (apply or/c oidc-problems))
 
 (struct exn:fail:oidc exn:fail (problem detail)
   #:extra-constructor-name make-exn:fail:oidc
@@ -87,4 +93,4 @@
           problem
           detail)))
 
-(provide oidc-fail)
+(provide oidc-problem? oidc-problems oidc-problem/c oidc-fail)
