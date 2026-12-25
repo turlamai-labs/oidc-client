@@ -1,0 +1,18 @@
+oidc-client
+Copyright 2026 turlamai
+
+This product includes software developed by turlamai and is licensed
+under the Apache License, Version 2.0 (see LICENSE).
+
+Specification provenance
+========================
+
+Issuer validation implements OpenID Connect Discovery 1.0 section 4
+and BCP 212 (RFC 9700) section 3, published by the OpenID Foundation
+and the IETF respectively, available at
+https://openid.net/developers/specs/ and https://www.rfc-editor.org/.
+No specification text is included in this repository; behavior
+fixtures in oidc-client-test/ are derived from the published rules.
+
+Later slices will attribute their RFC/OpenID specification inputs and
+any Wycheproof-derived vectors in this file (ed25519 NOTICE precedent).

@@ -1,0 +1,6 @@
+compiled/
+doc/
+*.zo
+*.dep
+.DS_Store
+coverage/

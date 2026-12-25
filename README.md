@@ -1,0 +1,45 @@
+# oidc-client
+
+OpenID Connect relying-party client for Racket: issuer validation, provider metadata discovery, JWKS handling, the authorization-code flow with PKCE, device authorization for CLIs, and ID-token validation — against any conformant OIDC provider.
+
+Status: pre-release (0.1 ships issuer validation; discovery/JWKS/flows/token validation land slice by slice). Not yet published on the Racket package catalog; install from this repository. Racket 9.0+; no system dependencies. Cryptographic primitives come from the companion [jose](https://github.com/turlamai-labs/jose) package.
+
+## Install
+
+```sh
+raco pkg install https://github.com/turlamai-labs/oidc-client.git
+```
+
+## Quickstart
+
+```racket
+#lang racket/base
+
+(require oidc-client)
+
+(valid-issuer? "https://id.example.com")       ; => #t
+(valid-issuer? "http://id.example.com")        ; => #f, must be https
+(check-issuer "https://id.example.com/tenant") ; => the issuer, unchanged
+```
+
+The executable version of this example is [examples/oidc-client-quickstart.rkt](examples/oidc-client-quickstart.rkt); CI runs it on every push.
+
+## API documentation
+
+Rendered locally with `raco docs`, or read [oidc-client-doc/scribblings/oidc-client.scrbl](oidc-client-doc/scribblings/oidc-client.scrbl). Issuer rules follow OpenID Connect Discovery 1.0 section 4 and BCP 212 section 3: https scheme, host present, no userinfo/query/fragment; path and port are significant.
+
+## Development
+
+```sh
+git clone https://github.com/turlamai-labs/oidc-client && cd oidc-client
+raco pkg install --auto --link .
+raco test -p oidc-client
+raco setup --doc-index --check-pkg-deps --pkgs oidc-client
+racket examples/oidc-client-quickstart.rkt
+```
+
+CI runs these on Linux, macOS and Windows against Racket 9.0 and 9.3. Report vulnerabilities privately via GitHub security advisories (see [SECURITY.md](SECURITY.md)).
+
+## License
+
+Apache License 2.0 — see [LICENSE](LICENSE) and [NOTICE](NOTICE). · [简体中文](README.zh-CN.md)
