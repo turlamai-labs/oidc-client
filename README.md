@@ -2,7 +2,7 @@
 
 OpenID Connect relying-party client for Racket: issuer validation, provider metadata discovery, JWKS handling, the authorization-code flow with PKCE, device authorization for CLIs, and ID-token validation — against any conformant OIDC provider.
 
-Status: pre-release (0.1 ships issuer validation; discovery/JWKS/flows/token validation land slice by slice). Not yet published on the Racket package catalog; install from this repository. Racket 9.0+; no system dependencies. Cryptographic primitives come from the companion [jose](https://github.com/turlamai-labs/jose) package.
+Status: pre-release (0.2 ships issuer validation and provider metadata discovery; JWKS/flows/token validation land slice by slice). Not yet published on the Racket package catalog; install from this repository. Racket 9.0+; no system dependencies. Cryptographic primitives come from the companion [jose](https://github.com/turlamai-labs/jose) package.
 
 ## Install
 
@@ -20,13 +20,22 @@ raco pkg install https://github.com/turlamai-labs/oidc-client.git
 (valid-issuer? "https://id.example.com")       ; => #t
 (valid-issuer? "http://id.example.com")        ; => #f, must be https
 (check-issuer "https://id.example.com/tenant") ; => the issuer, unchanged
+
+(discovery-url "https://id.example.com")
+;; => "https://id.example.com/.well-known/openid-configuration"
+
+;; Network happens only when you ask for it; the document must name the issuer.
+(define metadata (discover-issuer "https://id.example.com"))
+(provider-metadata-authorization-endpoint metadata)
 ```
+
+`discover-issuer` raises `exn:fail:oidc` with a problem symbol (for example `'issuer-mismatch` or `'missing-field`) when the provider's metadata does not satisfy the rules; pass `#:get` to supply your own HTTP getter.
 
 The executable version of this example is [examples/oidc-client-quickstart.rkt](examples/oidc-client-quickstart.rkt); CI runs it on every push.
 
 ## API documentation
 
-Rendered locally with `raco docs`, or read [oidc-client-doc/scribblings/oidc-client.scrbl](oidc-client-doc/scribblings/oidc-client.scrbl). Issuer rules follow OpenID Connect Discovery 1.0 section 4 and BCP 212 section 3: https scheme, host present, no userinfo/query/fragment; path and port are significant.
+Rendered locally with `raco docs`, or read [oidc-client-doc/scribblings/oidc-client.scrbl](oidc-client-doc/scribblings/oidc-client.scrbl). Issuer rules follow OpenID Connect Discovery 1.0 section 4 and BCP 212 section 3: https scheme, host present, no userinfo/query/fragment; path and port are significant. Discovery follows Discovery sections 4.1–4.3: the document's issuer must be identical to the requested issuer, required endpoints must be https URLs, and the fetch accepts only a 200 `application/json` response of at most 1 MiB (redirects are not followed; the fetch is cut off after 30 seconds unless you pass `#:timeout`).
 
 ## Development
 

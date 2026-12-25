@@ -3,8 +3,8 @@
 ## Scope
 
 `oidc-client` implements the OpenID Connect relying-party side:
-issuer validation now; discovery, JWKS, flows and ID-token validation
-in later slices. It does not hold user passwords, sign tokens, or act
+issuer validation and provider metadata discovery now; JWKS, flows
+and ID-token validation in later slices. It does not hold user passwords, sign tokens, or act
 as an identity provider. Token verification results are only as
 trustworthy as the issuer configuration the application supplies.
 
@@ -17,10 +17,13 @@ fixes land on `main` and are released as a patch version.
 
 ## Trust model and limitations
 
-- Verification defaults are safe-by-construction: no provider
-  metadata or token is accepted without issuer-bound validation
-  (discovery-document issuer match, algorithm allow-lists,
-  `alg: none` rejection) once those slices land.
+- Verification defaults are safe-by-construction: discovery
+  documents are accepted only when their issuer is identical to the
+  requested issuer and every consumed endpoint is an https URL;
+  redirects are not followed, the body is capped at 1 MiB and the
+  fetch is cut off after 30 seconds (configurable with `#:timeout`).
+  Tokens get the same treatment (algorithm allow-lists, `alg: none`
+  rejection) once those slices land.
 - No implicit network in verification paths: fetching (discovery,
   JWKS) is always an explicit operation the caller initiates.
 - This package relies on `jose` for cryptographic verification and
