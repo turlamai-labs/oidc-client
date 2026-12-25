@@ -186,7 +186,9 @@ The flat contract on problem symbols (one of @racket[oidc-problems]).}
 @defproc[(oidc-problem? [v any/c]) boolean?]{
 Recognizes a problem symbol.}
 
-Transport (@racket[fetch-discovery-document], @racket[jwks-client-refresh!]):
+Transport (@racket[fetch-discovery-document], @racket[jwks-client-refresh!],
+@racket[exchange-code], @racket[start-device-authorization],
+@racket[poll-device-token]):
 @itemize[
 @item{@racket['http-status]: status other than 200 (detail: the status).}
 @item{@racket['content-type]: media type other than
@@ -367,6 +369,18 @@ jose reason).}
 @item{@racket['nonce-mismatch].}
 @item{@racket['unknown-kid], @racket['ambiguous-kid],
 @racket['jwks-empty]: key selection failed as above.}
+@item{@racket['pkce-unsupported]: the provider does not advertise S256
+(detail: the methods).}
+@item{@racket['authorization-response]: the redirect carries neither a
+code nor an error.}
+@item{@racket['state-mismatch] (detail: the redirect's state),
+@racket['authorization-error] (detail: error code, description, URI).}
+@item{@racket['token-endpoint-error] (detail: OAuth error code and
+description), @racket['invalid-token-response] (detail: field name).}
+@item{@racket['unsupported-flow] (detail: the missing metadata field),
+@racket['device-expired].}
+@item{@racket['loopback-timeout] (detail: seconds),
+@racket['callback-request] (detail: the request line).}
 ]}
 
 @section[#:tag "keel-errors"]{Keel-structured errors}
@@ -413,7 +427,185 @@ bug, not a condition a client can handle.
 
 @history[#:changed "0.5" @elem{Added.}]}
 
+@section[#:tag "flows"]{Authorization-code + PKCE flow}
+
+The code flow (OAuth 2.0 RFC 6749 section 4.1, OpenID Connect Core 1.0
+section 3.1) always carries a PKCE S256 challenge (RFC 7636); the
+@litchar{plain} method is never produced. State and nonce are generated
+unless given. The token exchange runs through an injectable poster,
+and the returned ID token is verified with @racket[verify-id-token]
+against the request's nonce before anything is handed back.
+
+@defmodule[oidc-client/pkce]
+
+@defproc[(make-pkce [#:random-bytes random-bytes (-> exact-positive-integer? bytes?)]) pkce?]{
+A random 43-character verifier and its S256 challenge.}
+
+@defproc[(pkce-verifier [p pkce?]) string?]{
+
+The verifier, kept in the application and sent only to the token endpoint.}
+
+@defproc[(pkce-challenge [p pkce?]) string?]{
+
+@racket[(base64url-encode (sha256 (string->bytes/utf-8 (pkce-verifier p))))].}
+
+@defproc[(valid-code-verifier? [v any/c]) boolean?]{
+
+True for a string of 43 to 128 unreserved characters (RFC 7636 section 4.1).}
+
+@defmodule[oidc-client/flow]
+
+@defproc[(make-authorization-request [metadata provider-metadata?] [client-id string?] [redirect-uri string?]
+                                   [#:scope scope (listof string?) '("openid")]
+                                   [#:state state string?]
+                                   [#:nonce nonce string?]
+                                   [#:pkce pkce pkce?]
+                                   [#:extra-params extra-params (listof (cons/c string? string?)) '()])
+         authorization-request?]{
+Builds the request. The authorization URL carries
+@litchar{response_type=code}, the client id, the redirect URI, the
+scope (which must contain @litchar{openid}), state, nonce and the S256
+challenge; @racket[extra-params] are appended verbatim. When the
+provider publishes @litchar{code_challenge_methods_supported} without
+@litchar{S256}, @racket['pkce-unsupported] is raised. The redirect URI
+must be https, or @litchar{http://127.0.0.1:PORT/} / @litchar{http://[::1]:PORT/}
+for a native app (RFC 8252 section 7.3); anything else is a contract
+error.}
+
+@defproc[(authorization-request-url [request authorization-request?]) string?]{
+Where to send the user's browser.}
+
+@defproc[(parse-authorization-response [query string?])
+         (or/c authorization-code? authorization-denied?)]{
+Parses the query string of the redirect (with or without the leading
+@litchar{?}). A @litchar{code} yields @racket[authorization-code]; an
+@litchar{error} yields @racket[authorization-denied] with the
+provider's error code, description and URI; neither raises
+@racket['authorization-response].}
+
+@defproc[(complete-authorization [request authorization-request?]
+                                 [response (or/c authorization-code? authorization-denied?)]
+                                 [metadata provider-metadata?] [client-id string?] [keys jwks-client?]
+                                 [#:post post http-postter/c http-post]
+                                 [#:timeout timeout positive? 30]
+                                 [#:now now clock/c current-seconds]
+                                 [#:algorithms algorithms (listof symbol?) '(RS256)])
+         token-response?]{
+Runs the second half: a denied redirect raises @racket['authorization-error]
+(detail: the error code, description and URI), a state different from the
+request's raises @racket['state-mismatch], then the code is exchanged.}
+
+@defproc[(exchange-code [metadata provider-metadata?] [client-id string?] [code string?]
+                        [pkce pkce?] [redirect-uri string?] [keys jwks-client?]
+                        [#:nonce nonce (or/c #f string?) #f]
+                        [#:post post http-postter/c http-post]
+                        [#:timeout timeout positive? 30]
+                        [#:now now clock/c current-seconds]
+                        [#:algorithms algorithms (listof symbol?) '(RS256)])
+         token-response?]{
+Posts @litchar{grant_type=authorization_code}, the code, the redirect
+URI, the client id and the verifier to the token endpoint. A 4xx JSON
+body raises @racket['token-endpoint-error] (detail: the OAuth error code
+and description); a response missing or misshaping
+@litchar{access_token}, @litchar{token_type} (must be Bearer),
+@litchar{expires_in}, @litchar{refresh_token} or @litchar{id_token}
+raises @racket['invalid-token-response] naming the field; the ID token
+is verified against @racket[keys] with the request's nonce.}
+
+@defstruct*[token-response ([access-token string?] [token-type string?]
+                            [expires-in (or/c #f exact-integer?)] [refresh-token (or/c #f string?)]
+                            [id-token id-token?] [raw hash?])]{
+The verified token response; @racket[raw] is the parsed document.}
+
+@racketblock[
+(define request (make-authorization-request metadata "client-1" "https://app.example.com/cb"))
+(displayln (authorization-request-url request))   ; open in the user's browser
+(define tokens (complete-authorization request (parse-authorization-response query)
+                                        metadata "client-1" keys))
+(id-token-subject (token-response-id-token tokens))
+]
+
+@history[#:changed "0.6" @elem{Added.}]}
+
+@subsection{Loopback listener for native apps}
+
+@defmodule[oidc-client/loopback]
+
+@defproc[(make-loopback-listener [#:port port exact-nonnegative-integer? 0] [#:host host string? "127.0.0.1"])
+         loopback-listener?]{
+Binds a single-use listener; port @racket[0] picks a free one.}
+
+@defproc[(loopback-listener-redirect-uri [listener loopback-listener?]) string?]{
+The redirect URI to put in the authorization request
+(@litchar{http://127.0.0.1:PORT/}).}
+
+@defproc[(accept-loopback-callback [listener loopback-listener?]
+                                   [#:timeout timeout exact-nonnegative-integer? 300]
+                                   [#:page page string? default-page])
+         string?]{
+Waits for the browser's GET, answers with @racket[page] (an HTML page
+by default), closes everything and returns the query string for
+@racket[parse-authorization-response]. No request within
+@racket[timeout] seconds raises @racket['loopback-timeout]; anything
+but a simple GET raises @racket['callback-request].}
+
+@defproc[(loopback-listener-close! [listener loopback-listener?]) void?]{
+Closes a listener that was never used.}
+
+@history[#:changed "0.6" @elem{Added.}]}
+
+@section[#:tag "device"]{Device authorization grant}
+
+RFC 8628 for CLIs and headless clients. The provider must publish
+@litchar{device_authorization_endpoint}; otherwise
+@racket['unsupported-flow] is raised.
+
+@defmodule[oidc-client/device]
+
+@defproc[(start-device-authorization [metadata provider-metadata?] [client-id string?]
+                                     [#:scope scope (listof string?) '("openid")]
+                                     [#:post post http-postter/c http-post]
+                                     [#:timeout timeout positive? 30]
+                                     [#:now now clock/c current-seconds])
+         device-authorization?]{
+Starts the grant and returns the device code, user code, verification
+URIs, lifetime and poll interval (never below the RFC minimum of five
+seconds).}
+
+@defproc[(poll-device-token [metadata provider-metadata?] [authorization device-authorization?]
+                            [client-id string?] [keys jwks-client?]
+                            [#:post post http-postter/c http-post]
+                            [#:timeout timeout positive? 30]
+                            [#:now now clock/c current-seconds]
+                            [#:sleep sleep (-> exact-nonnegative-integer? any) sleep]
+                            [#:algorithms algorithms (listof symbol?) '(RS256)])
+         token-response?]{
+Polls the token endpoint until the user authorizes:
+@litchar{authorization_pending} waits the interval, @litchar{slow_down}
+adds five seconds, @litchar{expired_token} or the lifetime running out
+raises @racket['device-expired], any other error raises
+@racket['token-endpoint-error]. The resulting ID token (if any) is
+verified against @racket[keys]; there is no nonce in this grant.}
+
+@defstruct*[device-authorization ([device-code string?] [user-code string?]
+                                  [verification-uri string?] [verification-uri-complete (or/c #f string?)]
+                                  [expires-in exact-integer?] [interval exact-integer?]
+                                  [issued-at exact-integer?] [raw hash?])]{
+The grant as started; show @racket[user-code] and @racket[verification-uri]
+(or the complete URI) to the user.}
+
+@racketblock[
+(define grant (start-device-authorization metadata "client-1"))
+(printf "Open ~a and enter ~a\n" (device-authorization-verification-uri grant)
+        (device-authorization-user-code grant))
+(define tokens (poll-device-token metadata grant "client-1" keys))
+]
+
+@history[#:changed "0.6" @elem{Added.}]}
+
 @section{Roadmap}
 
-Later slices add the authorization-code + PKCE flow (web redirect,
-native loopback, CLI device flow).
+The slices of turlamai-labs/jose#1 have landed: discovery, JWKS, ID-token
+validation, keel errors, code + PKCE (web and loopback) and device flow.
+Next: refresh-token grant, a reference CLI against the family IdP,
+and catalog publication with @litchar{jose} and @litchar{keel}.

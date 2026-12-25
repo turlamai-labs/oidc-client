@@ -2,7 +2,7 @@
 
 Racket 的 OpenID Connect 依赖方客户端:issuer 校验、提供方元数据发现、JWKS 处理、带 PKCE 的授权码流程、CLI 设备授权与 ID-token 校验,对接任何符合标准的 OIDC 提供方。
 
-状态:预发布(0.5 提供 issuer 校验、提供方元数据发现、JWKS 缓存与密钥选择、ID-token 校验、keel 结构化错误边界;流程按切片推进)。尚未发布到 Racket 包目录,从本仓库安装。Racket 9.0+,无系统依赖。密码学原语与 JWK 解析来自配套的 [jose](https://github.com/turlamai-labs/jose) 包,结构化错误来自 [keel](https://github.com/turlamai-labs/keel),两者都尚未上包目录,请先安装。
+状态:预发布(0.6 提供 issuer 校验、提供方元数据发现、JWKS 缓存与密钥选择、ID-token 校验、keel 结构化错误边界、带 loopback 监听器的授权码 + PKCE 流程、设备授权流程)。尚未发布到 Racket 包目录,从本仓库安装。Racket 9.0+,无系统依赖。密码学原语与 JWK 解析来自配套的 [jose](https://github.com/turlamai-labs/jose) 包,结构化错误来自 [keel](https://github.com/turlamai-labs/keel),两者都尚未上包目录,请先安装。
 
 ## 安装
 
@@ -38,9 +38,30 @@ raco pkg install https://github.com/turlamai-labs/oidc-client.git
   (verify-id-token id-token-string "https://id.example.com" "client-1" keys
                    #:nonce expected-nonce))
 (id-token-subject id-token)
+
+;; 授权码 + PKCE:构造请求、打开 URL、接住重定向 query
+(define request (make-authorization-request metadata "client-1" "https://app.example.com/cb"))
+(authorization-request-url request)           ; 用户的浏览器打开这里
+(define tokens
+  (complete-authorization request (parse-authorization-response "code=...&state=...")
+                          metadata "client-1" keys))
+(id-token-subject (token-response-id-token tokens))
+
+;; 原生应用:一次性 loopback 监听器提供 redirect URI
+(define listener (make-loopback-listener))
+(define native-request
+  (make-authorization-request metadata "client-1" (loopback-listener-redirect-uri listener)))
+(define query (accept-loopback-callback listener)) ; 阻塞到浏览器回调
+
+;; CLI:设备授权
+(define grant (start-device-authorization metadata "client-1"))
+(device-authorization-user-code grant)
+(poll-device-token metadata grant "client-1" keys)
 ```
 
 提供方元数据或 ID-token 不满足规则时,`discover-issuer` 与 `verify-id-token` 抛出带 problem symbol 的 `exn:fail:oidc`(如 `'issuer-mismatch`、`'missing-field`、`'signature`、`'expired`);可用 `#:get` 注入自己的 HTTP getter,用 `#:algorithms` 放宽令牌算法白名单(默认 `'(RS256)`)。
+
+PKCE 一律 S256(RFC 7636),不声明 S256 的提供方会被拒绝;redirect URI 只允许 https 或 loopback 地址;重定向带回的 `state` 必须与请求一致;token 端点返回的 ID-token 先按 JWKS 客户端和请求的 nonce 校验,再交给调用方。可用 `#:post` 注入 token 端点的传输。
 
 操作层(CLI、MCP、GUI)返回 keel 值而不是让异常冒出:`(require oidc-client/keel)`,把调用包进 `with-keel-errors`。每个 problem symbol 对应一个可移植的 `err-<problem>` 错误码(如 `"err-issuer-mismatch"`),错误的 data map 以 keel 值携带 `problem` 与 `detail`。
 
