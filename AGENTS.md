@@ -15,6 +15,7 @@ later by the family IdP with an issuer-URL change only.
 ## Source map
 
 - `oidc-client/issuer.rkt` — issuer validation (Discovery §4, BCP 212 §3)
+- `oidc-client/discovery.rkt` — well-known URL, document validation (issuer match, required fields), explicit fetch with injectable getter; `exn:fail:oidc` problem symbols
 - `oidc-client/main.rkt` — public re-exports; modules land slice by slice
 - `oidc-client-test/` — behavior fixtures (positive and per-rule negative)
 - `oidc-client-doc/` — Scribble manual
