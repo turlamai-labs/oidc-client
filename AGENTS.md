@@ -19,6 +19,7 @@ later by the family IdP with an issuer-URL change only.
 - `oidc-client/http.rkt` — the only HTTP path: default getter (no redirects), deadline, JSON transport checks
 - `oidc-client/discovery.rkt` — well-known URL, document validation (issuer match, required fields), explicit fetch with injectable getter
 - `oidc-client/jwks.rkt` — JWKS fetch/cache (injected clock), refresh on age, rate-limited refetch on unknown kid, kid/alg/use selection
+- `oidc-client/token.rkt` — `verify-id-token`: header allow-list before key lookup, signature via jose, iss/aud/azp/exp/nbf/iat/sub/nonce with explicit clock skew; `id-token` result
 - `oidc-client/main.rkt` — public re-exports; modules land slice by slice
 - `oidc-client-test/` — behavior fixtures (positive and per-rule negative)
 - `oidc-client-doc/` — Scribble manual

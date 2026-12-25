@@ -3,7 +3,7 @@
 ;; Committed quickstart; CI runs this file verbatim. It never touches
 ;; the network: discovery is shown on a parsed document.
 
-(require json jose/jwk oidc-client)
+(require json jose oidc-client)
 
 (printf "family issuer valid: ~a\n" (valid-issuer? "https://id.jrtx.site"))
 (printf "checked: ~a\n" (check-issuer "https://id.jrtx.site"))
@@ -52,5 +52,44 @@
 (printf "cached keys: ~a (~a fetch)\n" (length (jwks-client-keys keys)) keys-fetched)
 (unless (= keys-fetched 1)
   (error 'quickstart "a fresh cache should not refetch"))
+
+;; ID token: signed offline with jose against an oct key in the set.
+;; The default allow-list is RS256; HS256 is only listed here because
+;; the example owns the secret.
+(define secret #"quickstart-secret")
+(define now 1700000000)
+(define client-id "client-1")
+(define oct-jwks-getter
+  (lambda (url)
+    (values 200
+            '("Content-Type: application/json")
+            (string->bytes/utf-8
+             (string-append
+              "{\"keys\": [{\"kty\": \"oct\", \"kid\": \"oct-1\", \"alg\": \"HS256\","
+              " \"use\": \"sig\", \"k\": \"" (base64url-encode secret) "\"}]}")))))
+(define oct-keys (make-jwks-client "https://id.jrtx.site/oauth/jwks"
+                                   #:get oct-jwks-getter #:now (lambda () now)))
+(define id-token-string
+  (jws-sign
+   (string->bytes/utf-8
+    (jsexpr->string (hasheq 'iss issuer 'sub "user-1" 'aud client-id
+                            'exp (+ now 300) 'iat now 'nonce "n-1")))
+   (hasheq 'kid "oct-1" 'typ "JWT")
+   (make-hmac-key secret)
+   #:alg 'HS256))
+(define id-token
+  (verify-id-token id-token-string issuer client-id oct-keys
+                   #:algorithms '(HS256) #:now (lambda () now) #:nonce "n-1"))
+(printf "id token subject: ~a\n" (id-token-subject id-token))
+(unless (string=? (id-token-subject id-token) "user-1")
+  (error 'quickstart "the subject should come back"))
+(with-handlers ([exn:fail:oidc?
+                 (lambda (e)
+                   (printf "wrong nonce rejected: ~a\n" (exn:fail:oidc-problem e))
+                   (unless (eq? (exn:fail:oidc-problem e) 'nonce-mismatch)
+                     (error 'quickstart "expected a nonce-mismatch problem")))])
+  (verify-id-token id-token-string issuer client-id oct-keys
+                   #:algorithms '(HS256) #:now (lambda () now) #:nonce "other")
+  (error 'quickstart "a wrong nonce should be rejected"))
 
 (displayln "quickstart ok")

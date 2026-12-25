@@ -277,9 +277,91 @@ refetch) or @racket['ambiguous-kid] when the choice is not unique.
                          [cached (listof jwk?)])]
 The caller-owned cache; the other fields are configuration. Accessors
 are for inspection; use the functions above to fetch and select.}
+
+@section[#:tag "id-token"]{ID-token validation}
+
+@defproc[(verify-id-token [token string?] [issuer string?] [client-id string?]
+                          [keys jwks-client?]
+                          [#:algorithms algorithms (listof symbol?) '(RS256)]
+                          [#:clock-skew-seconds clock-skew-seconds exact-nonnegative-integer? 60]
+                          [#:now now clock/c current-seconds]
+                          [#:nonce nonce (or/c string? #f) #f])
+         id-token?]{
+
+Verifies a compact ID-token the way OpenID Connect Core 1.0 section
+3.1.3.7 requires, in this order:
+
+@itemize[
+@item{The protected header carries no @litchar{crit} and no
+@litchar{b64} other than @racket[#true], and its @litchar{alg} is in
+@racket[algorithms]. The check runs before any key is looked up, so a
+token can never steer key selection with an algorithm. @racket['none]
+is refused even when listed.}
+@item{The key is selected from @racket[keys] by @litchar{kid} and the
+algorithm, and the signature verifies against it.}
+@item{The payload is a JSON object with @litchar{iss} equal to
+@racket[issuer], @litchar{aud} (string or array of strings) containing
+@racket[client-id], and, when @litchar{azp} is present, @litchar{azp}
+equal to @racket[client-id]. An audience array with several entries
+requires @litchar{azp}.}
+@item{@litchar{exp} is required and @racket[now] is earlier than
+@litchar{exp} plus @racket[clock-skew-seconds]; @litchar{nbf} and
+@litchar{iat}, when present, are not later than @racket[now] plus the
+skew. NumericDate fractions are floored.}
+@item{@litchar{sub} is a non-empty string. When @racket[nonce] is given
+the @litchar{nonce} claim must equal it.}
+]
+
+The default allow-list is @racket['(RS256)]; pass @racket[#:algorithms]
+explicitly to accept anything else, and never list @racket['HS256]
+unless the key set is the application's own secret. The clock skew is
+explicit: there is no hidden default beyond the 60 seconds shown, and
+@racket[0] disables it.
+
+@racketblock[
+(define id-token
+  (verify-id-token token issuer client-id keys #:nonce expected-nonce))
+(id-token-subject id-token)
+]
+
+@history[#:changed "0.4" @elem{Added.}]}
+
+@defstruct*[id-token ([issuer string?] [subject string?] [audience (listof string?)]
+                      [expires-at exact-integer?] [issued-at (or/c #f exact-integer?)]
+                      [not-before (or/c #f exact-integer?)] [authorized-party (or/c #f string?)]
+                      [nonce (or/c #f string?)] [header jsexpr?] [claims jsexpr?])
+           #:transparent]{
+The verified token. @racket[header] is the protected header and
+@racket[claims] the full claim set as @racket[jsexpr?] hashes keyed by
+symbol; the other fields are the validated claims.
+
+@history[#:changed "0.4" @elem{Added.}]}
+
+ID-token problems (@racket[verify-id-token]):
+@itemize[
+@item{@racket['token-malformed]: not a compact JWS, not a JSON object
+payload, or a header without a string @litchar{alg} (detail: the
+jose reason or a description).}
+@item{@racket['unsupported-header]: @litchar{crit} or a non-default
+@litchar{b64}.}
+@item{@racket['alg-not-allowed]: the algorithm is not in
+@racket[#:algorithms] (detail: the alg).}
+@item{@racket['signature]: the signature does not verify (detail: the
+jose reason).}
+@item{@racket['issuer-mismatch] (detail: the token issuer),
+@racket['audience-mismatch] (detail: the client id),
+@racket['azp-mismatch] (detail: the azp).}
+@item{@racket['missing-claim] (detail: the claim name),
+@racket['invalid-claim] (detail: the claim name).}
+@item{@racket['expired], @racket['not-yet-valid],
+@racket['issued-in-future] (detail: the claim value).}
+@item{@racket['nonce-mismatch].}
+@item{@racket['unknown-kid], @racket['ambiguous-kid],
+@racket['jwks-empty]: key selection failed as above.}
+]}
+
 @section{Roadmap}
 
-Later slices add ID-token verification (claims and signature via
-@litchar{jose}), the authorization-code + PKCE flow (web redirect,
-native loopback, CLI device flow), and @litchar{keel}-structured
+Later slices add the authorization-code + PKCE flow (web redirect,
+native loopback, CLI device flow) and @litchar{keel}-structured
 errors.

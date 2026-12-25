@@ -1,12 +1,12 @@
 #lang racket/base
 
 ;; Public entry: re-export the stable surface. Modules are added slice
-;; by slice (discovery, JWKS, flows, token validation), each landing
+;; by slice (discovery, JWKS, token validation, flows), each landing
 ;; with keel-typed errors and behavior tests before it is re-exported.
 
-(require "issuer.rkt" "error.rkt" "discovery.rkt" "jwks.rkt")
+(require "issuer.rkt" "error.rkt" "discovery.rkt" "jwks.rkt" "token.rkt")
 
 (provide oidc-client-version
-         (all-from-out "issuer.rkt" "error.rkt" "discovery.rkt" "jwks.rkt"))
+         (all-from-out "issuer.rkt" "error.rkt" "discovery.rkt" "jwks.rkt" "token.rkt"))
 
-(define oidc-client-version "0.3")
+(define oidc-client-version "0.4")

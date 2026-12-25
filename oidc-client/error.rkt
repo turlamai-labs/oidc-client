@@ -28,10 +28,25 @@
 ;;   jwks-empty       the JWKS holds no key this package can use
 ;;   unknown-kid      no key matches the requested kid / algorithm
 ;;   ambiguous-kid    more than one key matches
+;;   token-malformed  not a JWS with a JSON object payload
+;;   unsupported-header  crit/b64 header parameters this client rejects
+;;   alg-not-allowed  header alg is not in the caller's allow-list
+;;   signature        signature does not verify under the selected key
+;;   audience-mismatch aud does not contain the client id
+;;   azp-mismatch     azp is present and differs from the client id
+;;   expired          now is past exp (plus clock skew)
+;;   not-yet-valid    nbf is in the future beyond clock skew
+;;   issued-in-future iat is in the future beyond clock skew
+;;   nonce-mismatch   nonce claim differs from the expected nonce
+;;   missing-claim    a required claim is absent (detail: claim name)
+;;   invalid-claim    a present claim has the wrong shape (detail: name)
 (define oidc-problem/c
   (or/c 'http-status 'content-type 'too-large 'not-json 'timeout 'network
          'not-object 'issuer-mismatch 'missing-field 'bad-field 'response-types
-         'jwks-empty 'unknown-kid 'ambiguous-kid))
+         'jwks-empty 'unknown-kid 'ambiguous-kid
+         'token-malformed 'unsupported-header 'alg-not-allowed 'signature
+         'audience-mismatch 'azp-mismatch 'expired 'not-yet-valid 'issued-in-future
+         'nonce-mismatch 'missing-claim 'invalid-claim))
 
 (struct exn:fail:oidc exn:fail (problem detail)
   #:extra-constructor-name make-exn:fail:oidc
@@ -53,7 +68,19 @@
       [(response-types) "response_types_supported must include code"]
       [(jwks-empty) "no usable key in the JWKS"]
       [(unknown-kid) (format "no key matches ~a" detail)]
-      [(ambiguous-kid) (format "more than one key matches ~a" detail)]))
+      [(ambiguous-kid) (format "more than one key matches ~a" detail)]
+      [(token-malformed) (format "token is not a well-formed JWS with a JSON payload: ~a" detail)]
+      [(unsupported-header) "token header carries unsupported parameters (crit or b64)"]
+      [(alg-not-allowed) (format "algorithm ~a is not in the allow-list" detail)]
+      [(signature) (format "signature does not verify: ~a" detail)]
+      [(audience-mismatch) (format "aud does not contain client id ~s" detail)]
+      [(azp-mismatch) (format "azp ~s differs from the client id" detail)]
+      [(expired) (format "token expired at ~a" detail)]
+      [(not-yet-valid) (format "token not valid before ~a" detail)]
+      [(issued-in-future) (format "token issued at ~a, in the future" detail)]
+      [(nonce-mismatch) "nonce claim does not match the expected nonce"]
+      [(missing-claim) (format "missing required claim ~a" detail)]
+      [(invalid-claim) (format "claim ~a has an invalid value" detail)]))
   (raise (make-exn:fail:oidc
           (format "~a: ~a" who description)
           (current-continuation-marks)

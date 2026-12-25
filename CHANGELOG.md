@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.4
+
+- ID-token validation: `verify-id-token` checks the protected header
+  (no `crit`, no non-default `b64`, `alg` in an explicit allow-list that
+  defaults to `'(RS256)`, `none` refused even when listed) before any
+  key lookup, selects the key by kid/alg through the JWKS client,
+  verifies the signature with `jose`, then binds `iss`, `aud`/`azp`,
+  `exp`/`nbf`/`iat` with an explicit `#:clock-skew-seconds` (default
+  60), `sub` and the optional nonce. Returns an `id-token` struct with
+  the validated claims, header and full claim set.
+- New problem symbols for token failures: `token-malformed`,
+  `unsupported-header`, `alg-not-allowed`, `signature`,
+  `audience-mismatch`, `azp-mismatch`, `expired`, `not-yet-valid`,
+  `issued-in-future`, `nonce-mismatch`, `missing-claim`, `invalid-claim`.
+- Tests: 267 checks (77 on ID tokens, signed offline with `jose`).
+
 ## 0.3
 
 - JWKS handling: `make-jwks-client` owns the cache (no global state,
