@@ -49,8 +49,8 @@ jobs:
           if [ -d "$HOME/tools/openssl/bin" ]; then
             echo "$HOME/tools/openssl/bin" >> "$GITHUB_PATH"
           fi
-      - name: Install jose (not on the package catalog yet)
-        run: raco pkg install --auto --no-docs https://github.com/turlamai-labs/jose.git
+      - name: Install jose and keel (not on the package catalog yet)
+        run: raco pkg install --auto --no-docs https://github.com/turlamai-labs/jose.git https://github.com/turlamai-labs/keel.git
       - name: Install package
         run: raco pkg install --auto --no-docs --name oidc-client --link
       - name: Test
