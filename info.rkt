@@ -2,7 +2,7 @@
 
 (define name "oidc-client")
 (define collection 'multi)
-(define version "0.3")
+(define version "0.4")
 (define pkg-desc "OIDC relying-party client for Racket: discovery, JWKS, code+PKCE, token validation")
 (define pkg-authors '(turlamai))
 (define license 'Apache-2.0)

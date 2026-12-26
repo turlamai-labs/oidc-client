@@ -3,8 +3,8 @@
 ## Scope
 
 `oidc-client` implements the OpenID Connect relying-party side:
-issuer validation, provider metadata discovery and JWKS caching/key
-selection now; flows and ID-token validation in later slices. It does not hold user passwords, sign tokens, or act
+issuer validation, provider metadata discovery, JWKS caching/key
+selection and ID-token validation now; flows in later slices. It does not hold user passwords, sign tokens, or act
 as an identity provider. Token verification results are only as
 trustworthy as the issuer configuration the application supplies.
 
@@ -24,9 +24,13 @@ fixes land on `main` and are released as a patch version.
   fetch is cut off after 30 seconds (configurable with `#:timeout`).
   JWKS documents are accepted only with an https `jwks_uri`; keys are
   selected by kid with the key's `alg` and `use` checked, and an
-  unknown kid causes at most one rate-limited refetch. Tokens get the
-  same treatment (algorithm allow-lists, `alg: none` rejection) once
-  those slices land.
+  unknown kid causes at most one rate-limited refetch. ID tokens are
+  checked against an explicit algorithm allow-list that defaults to
+  `RS256`; the header check runs before any key is looked up, `alg:
+  none` is refused even if listed, `crit`/`b64` headers are rejected,
+  and the clock skew applied to `exp`/`nbf`/`iat` is a named argument
+  (60 seconds by default, `0` disables it) rather than a hidden
+  constant.
 - No implicit network in verification paths: fetching (discovery,
   JWKS) is always an explicit operation the caller initiates.
 - This package relies on `jose` for cryptographic verification and
