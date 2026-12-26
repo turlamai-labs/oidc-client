@@ -37,6 +37,8 @@
   [provider-metadata-scopes-supported (-> provider-metadata? (or/c #f (listof string?)))]
   [provider-metadata-token-endpoint-auth-methods-supported
    (-> provider-metadata? (or/c #f (listof string?)))]
+  [provider-metadata-id-token-algorithms
+   (-> provider-metadata? (or/c #f (listof string?)))]
   [provider-metadata-raw (-> provider-metadata? hash?)]))
 
 ;; Problem symbols carried by exn:fail:oidc.
@@ -49,12 +51,14 @@
 ;;   missing-field a required field is absent
 ;;   bad-field     a present field has the wrong shape
 ;;   response-types  response_types_supported lacks "code"
+;;   alg-none      id_token_signing_alg_values_supported advertises "none"
+;;                 (BCP 212 section 2.1; never acceptable)
 ;;   network       the HTTP getter raised
 ;;   timeout       the HTTP getter did not finish within the deadline
 (define discovery-problem/c
   (or/c 'http-status 'content-type 'too-large 'not-json 'not-object
-         'issuer-mismatch 'missing-field 'bad-field 'response-types 'network
-         'timeout))
+         'issuer-mismatch 'missing-field 'bad-field 'response-types 'alg-none
+         'network 'timeout))
 
 (struct exn:fail:oidc exn:fail (problem detail)
   #:extra-constructor-name make-exn:fail:oidc
@@ -72,6 +76,7 @@
       [(missing-field) (format "missing required field ~a" detail)]
       [(bad-field) (format "field ~a has an invalid value" detail)]
       [(response-types) "response_types_supported must include code"]
+      [(alg-none) "id_token_signing_alg_values_supported must not contain \"none\" (BCP 212)"]
       [(network) (format "network failure: ~a" detail)]
       [(timeout) (format "getter did not finish within ~a seconds" detail)]))
   (raise (make-exn:fail:oidc
@@ -91,6 +96,7 @@
    userinfo-endpoint           ; string or #f
    scopes-supported            ; (listof string) or #f
    token-endpoint-auth-methods-supported ; (listof string) or #f
+   id-token-algorithms         ; (listof string) or #f, "none" rejected
    raw)                        ; the full parsed document
   #:transparent)
 
@@ -169,6 +175,13 @@
      (oidc-fail who 'bad-field 'response_types_supported)]
     [(not (member "code" response-types)) (oidc-fail who 'response-types #f)])
 
+  ;; BCP 212 (RFC 9700) section 2.1: "none" is never an acceptable
+  ;; id_token signing algorithm, whether or not the client asked for it.
+  (define id-token-algs
+    (optional-string-list 'id_token_signing_alg_values_supported))
+  (when (and id-token-algs (member "none" id-token-algs))
+    (oidc-fail who 'alg-none 'id_token_signing_alg_values_supported))
+
   (provider-metadata
    issuer
    (required-endpoint 'authorization_endpoint)
@@ -177,6 +190,7 @@
    (optional-endpoint 'userinfo_endpoint)
    (optional-string-list 'scopes_supported)
    (optional-string-list 'token_endpoint_auth_methods_supported)
+   id-token-algs
    doc))
 
 ;; A getter performs one HTTP GET and returns the status code, the

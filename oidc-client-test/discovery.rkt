@@ -272,3 +272,24 @@
   (define-values (get _)
     (make-getter #:body (document-string #:issuer "https://evil.example.com")))
   (check-oidc-failure (lambda () (discover-issuer issuer #:get get)) 'issuer-mismatch))
+
+;; BCP 212: "none" in id_token_signing_alg_values_supported is rejected.
+(let ()
+  (check-oidc-failure
+   (lambda ()
+     (parse-provider-metadata
+      (with-field 'id_token_signing_alg_values_supported '("RS256" "none"))
+      issuer))
+   'alg-none))
+
+;; The accessor surfaces the advertised algorithms.
+(let ()
+  (define m
+    (parse-provider-metadata
+     (with-field 'id_token_signing_alg_values_supported '("RS256")) issuer))
+  (check-equal? (provider-metadata-id-token-algorithms m) '("RS256")))
+(let ()
+  (define m
+    (parse-provider-metadata
+     (with-field 'id_token_signing_alg_values_supported 'remove) issuer))
+  (check-false (provider-metadata-id-token-algorithms m)))
