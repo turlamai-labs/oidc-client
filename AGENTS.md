@@ -20,6 +20,7 @@ later by the family IdP with an issuer-URL change only.
 - `oidc-client/discovery.rkt` — well-known URL, document validation (issuer match, required fields), explicit fetch with injectable getter
 - `oidc-client/jwks.rkt` — JWKS fetch/cache (injected clock), refresh on age, rate-limited refetch on unknown kid, kid/alg/use selection
 - `oidc-client/token.rkt` — `verify-id-token`: header allow-list before key lookup, signature via jose, iss/aud/azp/exp/nbf/iat/sub/nonce with explicit clock skew; `id-token` result
+- `oidc-client/keel.rkt` — keel boundary: problem symbol → `err-<problem>` code, `exn:fail:oidc` → `app-error` (data map problem/detail), `with-keel-errors`
 - `oidc-client/main.rkt` — public re-exports; modules land slice by slice
 - `oidc-client-test/` — behavior fixtures (positive and per-rule negative)
 - `oidc-client-doc/` — Scribble manual
@@ -28,7 +29,7 @@ later by the family IdP with an issuer-URL change only.
 ## Required checks
 
 ```sh
-raco pkg install --auto https://github.com/turlamai-labs/jose.git  # once; jose is not on the catalog yet
+raco pkg install --auto https://github.com/turlamai-labs/jose.git https://github.com/turlamai-labs/keel.git  # once; neither is on the catalog yet
 raco pkg install --auto --link .        # once, from the repo root
 raco test -p oidc-client
 raco setup --doc-index --check-pkg-deps --pkgs oidc-client
@@ -37,9 +38,9 @@ racket examples/oidc-client-quickstart.rkt
 
 ## Family contracts
 
-- Pure Racket on `base` + `net-lib` + `jose`; `rackunit-lib` is a runtime dep because tests ship in-package.
+- Pure Racket on `base` + `net-lib` + `jose` + `keel`; `rackunit-lib` is a runtime dep because tests ship in-package.
 - Token/JWK crypto comes from `jose`, never reimplemented here.
-- Errors are keel-structured values once flows land; no stringly-typed failures in public APIs.
+- Errors are keel-structured values at the `oidc-client/keel` boundary (`err-<problem>` codes); no stringly-typed failures in public APIs.
 - No provider-private APIs: everything goes through OIDC, so the issuer is a configuration line.
 - 1.0 before any external consumer: zero compatibility promises until then; after 1.0, semver.
 

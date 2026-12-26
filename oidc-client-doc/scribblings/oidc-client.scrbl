@@ -1,6 +1,6 @@
 #lang scribble/manual
 
-@(require (for-label oidc-client net/url json jose))
+@(require (for-label oidc-client oidc-client/keel net/url json jose keel))
 
 @title{oidc-client: an OpenID Connect relying party for Racket}
 
@@ -174,8 +174,17 @@ Every failure in this package raises @racket[exn:fail:oidc], an
 @racket[problem] names the rule that failed; @racket[detail] carries
 the offending value (the document issuer, the field name, the HTTP
 status code, the deadline, or @racket[#f]). The problem symbols are
-part of the public contract and will map onto @litchar{keel} error
-codes when that integration lands.
+part of the public contract; @secref["keel-errors"] maps them onto
+@litchar{keel} error codes.
+
+@defthing[oidc-problems (listof oidc-problem/c)]{
+Every problem symbol this package raises.}
+
+@defthing[oidc-problem/c contract?]{
+The flat contract on problem symbols (one of @racket[oidc-problems]).}
+
+@defproc[(oidc-problem? [v any/c]) boolean?]{
+Recognizes a problem symbol.}
 
 Transport (@racket[fetch-discovery-document], @racket[jwks-client-refresh!]):
 @itemize[
@@ -360,8 +369,51 @@ jose reason).}
 @racket['jwks-empty]: key selection failed as above.}
 ]}
 
+@section[#:tag "keel-errors"]{Keel-structured errors}
+
+The library raises @racket[exn:fail:oidc]; operation layers (CLI, MCP,
+GUI) return @litchar{keel} values. @racket[oidc-client/keel] is the
+boundary: every problem symbol maps one to one onto a portable
+@litchar{err-<problem>} code (the vernier precedent), the message is
+the exception message and the data map carries @litchar{"problem"} and
+@litchar{"detail"} as keel values (symbols become strings, @racket[#f]
+becomes keel null).
+
+@defmodule[oidc-client/keel]
+
+@defproc[(oidc-problem-code [problem oidc-problem/c]) app-error-code?]{
+
+The keel code for a problem symbol: @racket['issuer-mismatch] is
+@litchar{"err-issuer-mismatch"}.}
+
+@defproc[(app-error-problem [error app-error?]) (or/c oidc-problem/c #f)]{
+
+The problem behind a keel error made by this module; @racket[#f] for
+codes owned by other packages (@litchar{"err-internal"} included).}
+
+@defproc[(oidc-error->app-error [e exn:fail:oidc?]) app-error?]{
+
+Builds the keel error for an @racket[exn:fail:oidc].}
+
+@defproc[(internal-error->app-error [e exn:fail?]) app-error?]{
+
+Builds @litchar{"err-internal"} for a failure outside this package's
+taxonomy; the data carries nothing a protocol could act on.}
+
+@defproc[(with-keel-errors [thunk (-> any)]) any/c]{
+
+Runs @racket[thunk] and returns its value, or the keel error for a
+failure. Contract violations stay exceptions: they report a caller
+bug, not a condition a client can handle.
+
+@racketblock[
+(with-keel-errors (lambda () (discover-issuer issuer)))
+;; => provider-metadata, or (app-error "err-network" "..." (hash ...))
+]
+
+@history[#:changed "0.5" @elem{Added.}]}
+
 @section{Roadmap}
 
 Later slices add the authorization-code + PKCE flow (web redirect,
-native loopback, CLI device flow) and @litchar{keel}-structured
-errors.
+native loopback, CLI device flow).
