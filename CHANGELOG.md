@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.6
+
+- Authorization-code + PKCE flow: `make-pkce` (43-character verifier,
+  S256 challenge, never plain), `make-authorization-request`
+  (response_type=code, scope containing openid, state, nonce and the
+  challenge; `pkce-unsupported` when the provider lacks S256; https or
+  loopback redirect URIs only), `parse-authorization-response`
+  (`authorization-code` or `authorization-denied`),
+  `complete-authorization` (denied redirect, state binding) and
+  `exchange-code` (token endpoint POST with the verifier; OAuth errors
+  as `token-endpoint-error`, malformed responses as
+  `invalid-token-response`; the ID token is verified against the JWKS
+  client and the request's nonce). `token-response` carries the
+  access/refresh tokens, expiry, the verified `id-token` and the raw
+  document.
+- Refresh grant (RFC 6749 section 6): `refresh-tokens` with an optional
+  scope; the ID token of a refresh response is optional (Core 1.0
+  section 12.2), verified when present, so `token-response-id-token`
+  is `#f` when the provider sends none.
+- Loopback listener for native apps (RFC 8252 section 7.3):
+  `make-loopback-listener` (free port on 127.0.0.1 by default),
+  `loopback-listener-redirect-uri`, `accept-loopback-callback`
+  (single-use, serves a page, returns the query string;
+  `loopback-timeout`, `callback-request`).
+- Device authorization grant (RFC 8628): `start-device-authorization`
+  and `poll-device-token` (pending / slow_down / expired handling, poll
+  interval never below five seconds, injectable clock and sleep).
+- Transport: `http-post` on `net/http-client` (CS has no
+  status-bearing `post-pure-port`), `http-postter/c` and `clock/c`.
+- Tests: 464 checks (98 on the flows: PKCE vectors, injected posters,
+  the device polling loop with a fake clock, the refresh grant, and
+  the loopback listener driven by a real local TCP client).
 ## 0.5
 
 - Keel-structured errors (`oidc-client/keel`): `oidc-problem-code` maps

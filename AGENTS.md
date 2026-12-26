@@ -21,6 +21,10 @@ later by the family IdP with an issuer-URL change only.
 - `oidc-client/jwks.rkt` — JWKS fetch/cache (injected clock), refresh on age, rate-limited refetch on unknown kid, kid/alg/use selection
 - `oidc-client/token.rkt` — `verify-id-token`: header allow-list before key lookup, signature via jose, iss/aud/azp/exp/nbf/iat/sub/nonce with explicit clock skew; `id-token` result
 - `oidc-client/keel.rkt` — keel boundary: problem symbol → `err-<problem>` code, `exn:fail:oidc` → `app-error` (data map problem/detail), `with-keel-errors`
+- `oidc-client/pkce.rkt` — S256 code verifier/challenge (RFC 7636), never plain
+- `oidc-client/flow.rkt` — code + PKCE: authorization request, redirect parsing, token exchange and refresh grant with injectable poster, ID-token bound to the nonce
+- `oidc-client/loopback.rkt` — single-use 127.0.0.1 callback listener (RFC 8252 §7.3)
+- `oidc-client/device.rkt` — device authorization grant (RFC 8628) with injectable clock and sleep
 - `oidc-client/main.rkt` — public re-exports; modules land slice by slice
 - `oidc-client-test/` — behavior fixtures (positive and per-rule negative)
 - `oidc-client-doc/` — Scribble manual

@@ -4,7 +4,8 @@
 
 `oidc-client` implements the OpenID Connect relying-party side:
 issuer validation, provider metadata discovery, JWKS caching/key
-selection and ID-token validation now; flows in later slices. It does not hold user passwords, sign tokens, or act
+selection, ID-token validation, the authorization-code + PKCE flow
+(web and loopback) and the device authorization grant now. It does not hold user passwords, sign tokens, or act
 as an identity provider. Token verification results are only as
 trustworthy as the issuer configuration the application supplies.
 
@@ -30,9 +31,16 @@ fixes land on `main` and are released as a patch version.
   none` is refused even if listed, `crit`/`b64` headers are rejected,
   and the clock skew applied to `exp`/`nbf`/`iat` is a named argument
   (60 seconds by default, `0` disables it) rather than a hidden
-  constant.
+  constant. The code flow always uses PKCE S256 (never `plain`), the
+  redirect URI must be https or a loopback address, the redirect `state`
+  and the ID token's nonce are bound to the request, token responses
+  are accepted only with a verified ID token, the loopback listener is
+  single-use and closes its sockets on any outcome, and the device
+  grant's poll interval never drops below five seconds.
 - No implicit network in verification paths: fetching (discovery,
-  JWKS) is always an explicit operation the caller initiates.
+  JWKS) and the token/device endpoints are always explicit operations
+  the caller initiates, each under the 30-second deadline with
+  injectable transports.
 - This package relies on `jose` for cryptographic verification and
   inherits its documented (non-)constant-time limitations for
   public-data verification use.
