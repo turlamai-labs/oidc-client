@@ -1,6 +1,6 @@
 #lang scribble/manual
 
-@(require (for-label oidc-client net/url json))
+@(require (for-label oidc-client net/url json jose))
 
 @title{oidc-client: an OpenID Connect relying party for Racket}
 
@@ -41,6 +41,17 @@ naming the violated rule otherwise.
 @racketblock[
 (check-issuer "https://id.example.com/tenant")
 ]}
+
+Every provider endpoint (authorization, token, JWKS, userinfo) is an
+@litchar{https} URL with a host and without userinfo or fragment; a
+query component is allowed (RFC 6749 section 3.1).
+
+@defproc[(valid-endpoint? [endpoint string?]) boolean?]{
+True when @racket[endpoint] satisfies the endpoint rules.}
+
+@defproc[(check-endpoint [endpoint string?]) string?]{
+Returns @racket[endpoint] when valid; raises @racket[exn:fail:contract?]
+naming the violated rule otherwise.}
 
 @section[#:tag "discovery"]{Provider metadata discovery}
 
@@ -96,8 +107,8 @@ available through @racket[provider-metadata-raw].
 ]}
 
 @defproc[(fetch-discovery-document [issuer string?]
-                                   [#:get discovery-getter/c http-get]
-                                   [#:timeout positive? 30])
+                                   [#:get get http-getter/c http-get]
+                                   [#:timeout timeout positive? 30])
          jsexpr?]{
 
 Fetches the discovery document for @racket[issuer] from
@@ -123,8 +134,8 @@ background.
 ]}
 
 @defproc[(discover-issuer [issuer string?]
-                          [#:get discovery-getter/c http-get]
-                          [#:timeout positive? 30])
+                          [#:get get http-getter/c http-get]
+                          [#:timeout timeout positive? 30])
          provider-metadata?]{
 
 Fetches and validates in one step; the network is touched only here,
@@ -152,20 +163,21 @@ symbol).
 
 @history[#:changed "0.2" @elem{Added.}]}
 
-@subsection{Discovery errors}
+@subsection{Errors}
 
-Discovery failures raise @racket[exn:fail:oidc], an @racket[exn:fail]
-with two fields:
+Every failure in this package raises @racket[exn:fail:oidc], an
+@racket[exn:fail] with two fields:
 
-@defstruct*[exn:fail:oidc ([problem discovery-problem/c] [detail any/c])
+@defstruct*[exn:fail:oidc ([problem oidc-problem/c] [detail any/c])
            #:transparent]{
 
 @racket[problem] names the rule that failed; @racket[detail] carries
 the offending value (the document issuer, the field name, the HTTP
-status code, or @racket[#f]). The problem symbols are part of the
-public contract and will map onto @litchar{keel} error codes when
-that integration lands.
+status code, the deadline, or @racket[#f]). The problem symbols are
+part of the public contract and will map onto @litchar{keel} error
+codes when that integration lands.
 
+Transport (@racket[fetch-discovery-document], @racket[jwks-client-refresh!]):
 @itemize[
 @item{@racket['http-status]: status other than 200 (detail: the status).}
 @item{@racket['content-type]: media type other than
@@ -175,6 +187,10 @@ that integration lands.
 @item{@racket['network]: the HTTP getter raised (detail: its message).}
 @item{@racket['timeout]: the getter did not finish within
 @racket[#:timeout] seconds (detail: the deadline).}
+]
+
+Discovery document (@racket[parse-provider-metadata]):
+@itemize[
 @item{@racket['not-object]: the document is not a JSON object.}
 @item{@racket['issuer-mismatch]: the document issuer differs from the
 requested issuer (detail: the document issuer).}
@@ -184,15 +200,86 @@ field name).}
 the field name).}
 @item{@racket['response-types]: @litchar{response_types_supported} lacks
 @litchar{"code"}.}
+]
+
+JWKS (@racket[jwks-client-keys], @racket[jwks-client-key]):
+@itemize[
+@item{@racket['not-object], @racket['bad-field]: the set is not an object
+or its @litchar{keys} is not an array of objects.}
+@item{@racket['jwks-empty]: no key in the set is usable (keys jose
+cannot parse are skipped).}
+@item{@racket['unknown-kid]: no key matches the kid and algorithm
+(detail: the kid and alg).}
+@item{@racket['ambiguous-kid]: more than one key matches.}
 ]}
 
-@defthing[discovery-getter/c contract?]{
+@defthing[clock/c contract?]{
+The contract on @racket[#:now]: @racket[(-> exact-integer?)] (a clock in seconds).}
+
+@defthing[http-getter/c contract?]{
 The contract on @racket[#:get]:
 @racket[(-> string? (values exact-positive-integer? (listof string?) bytes?))].}
 
+@section[#:tag "jwks"]{JWKS retrieval, caching and key selection}
+
+A @racket[jwks-client] owns the key set for one provider: it fetches
+the JWKS through the shared transport, parses it with @litchar{jose},
+caches it, refreshes it on age and, rate-limited, when a token names
+an unknown kid (OpenID Connect Core 1.0 section 1.3.1). Keys
+@litchar{jose} cannot parse (other key types, malformed members) are
+skipped rather than failing the whole set. Time comes from an
+injected clock, so behavior is deterministic and testable.
+
+@defproc[(make-jwks-client [jwks-uri string?]
+                           [#:get get http-getter/c http-get]
+                           [#:timeout timeout positive? 30]
+                           [#:refresh-seconds refresh-seconds positive? 3600]
+                           [#:min-refetch-seconds min-refetch-seconds exact-nonnegative-integer? 60]
+                            [#:now now clock/c current-seconds])
+         jwks-client?]{
+
+Creates an empty cache for @racket[jwks-uri], which must be an https
+endpoint. The set is fetched when the cache is empty or at least
+@racket[refresh-seconds] old. An unknown kid triggers one refetch only
+when the cache is at least @racket[min-refetch-seconds] old, so a
+rotation is picked up without letting a flood of unknown kids hammer
+the provider.}
+
+@defproc[(jwks-client-keys [client jwks-client?] [#:force? force? boolean? #f])
+         (listof jwk?)]{
+
+Returns the cached keys, fetching first when never fetched or older
+than @racket[refresh-seconds]; @racket[#:force? #t] fetches regardless
+of age. A failed refresh raises and leaves the previous cache in
+place.}
+
+@defproc[(jwks-client-refresh! [client jwks-client?]) (listof jwk?)]{
+
+Fetches the set now and replaces the cache.}
+
+@defproc[(jwks-client-key [client jwks-client?]
+                          [kid (or/c string? #f)]
+                          [#:alg alg (or/c string? #f) #f])
+         jwk?]{
+
+Selects one key. A candidate has the given @racket[kid] (any kid when
+@racket[#f]), declares either no @litchar{alg} or one equal to
+@racket[alg], and declares either no @litchar{use} or
+@litchar{"sig"}. Raises @racket['unknown-kid] (after the rate-limited
+refetch) or @racket['ambiguous-kid] when the choice is not unique.
+
+@racketblock[
+(define keys (make-jwks-client (provider-metadata-jwks-uri metadata)))
+(jwk->verification-key (jwks-client-key keys "key-1" #:alg "RS256"))
+]}
+
+@defstruct*[jwks-client ([jwks-uri string?] [fetched-at (or/c #f exact-integer?)]
+                         [cached (listof jwk?)])]
+The caller-owned cache; the other fields are configuration. Accessors
+are for inspection; use the functions above to fetch and select.}
 @section{Roadmap}
 
-Later slices add JWKS retrieval with caching and rotation, the
-authorization-code + PKCE flow (web redirect, native loopback, CLI
-device flow), ID-token verification via @litchar{jose}, and
-@litchar{keel}-structured errors.
+Later slices add ID-token verification (claims and signature via
+@litchar{jose}), the authorization-code + PKCE flow (web redirect,
+native loopback, CLI device flow), and @litchar{keel}-structured
+errors.
