@@ -7,7 +7,8 @@ Status: pre-release (0.2 ships issuer validation and provider metadata discovery
 ## Install
 
 ```sh
-raco pkg install https://github.com/turlamai-labs/oidc-client.git
+raco pkg install oidc-client
+# from source: raco pkg install https://github.com/turlamai-labs/oidc-client.git
 ```
 
 ## Quickstart

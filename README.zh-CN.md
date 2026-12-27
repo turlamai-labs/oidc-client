@@ -7,7 +7,8 @@ Racket 的 OpenID Connect 依赖方客户端:issuer 校验、提供方元数据�
 ## 安装
 
 ```sh
-raco pkg install https://github.com/turlamai-labs/oidc-client.git
+raco pkg install oidc-client
+# 源码安装:raco pkg install https://github.com/turlamai-labs/oidc-client.git
 ```
 
 ## 快速上手
