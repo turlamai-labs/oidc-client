@@ -31,3 +31,17 @@
 - Repository infrastructure: CI matrix (Linux/macOS/Windows, Racket
   9.0/9.3), Scribble manual skeleton, committed quickstart, bilingual
   README, Apache-2.0 license with NOTICE.
+
+## 0.3
+
+- JWKS (RFC 7517 §5): fetch-jwks with the shared injectable getter
+  (200 + JSON content-type + 1 MiB cap), key material parsed by jose;
+  jwks-select-key (exact kid; kid-less tokens require a single-key
+  set; duplicate kids are fatal); jwks-cache with one-refetch-on-
+  unknown-kid rotation support.
+- Shared private/transport.rkt and private/errors.rkt extracted from
+  discovery (behavior-neutral refactor; discovery aliases kept).
+- jose is now a runtime dependency; CI preinstalls it from the git
+  URL until the catalog snapshot includes the registration.
+- End-to-end test: sign an HS256 token, select the oct key from a
+  JWKS by kid, verify through jose.

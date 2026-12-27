@@ -41,6 +41,10 @@ jobs:
           if [ -d "$HOME/tools/openssl/bin" ]; then
             echo "$HOME/tools/openssl/bin" >> "$GITHUB_PATH"
           fi
+      - name: Install jose dependency
+        # jose is registered on the catalog; the git URL pins the build
+        # even before the next index snapshot includes it.
+        run: raco pkg install --auto --no-docs https://github.com/turlamai-labs/jose.git
       - name: Install package
         run: raco pkg install --auto --no-docs --name oidc-client --link
       - name: Test
