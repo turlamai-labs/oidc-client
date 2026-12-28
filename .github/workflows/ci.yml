@@ -18,15 +18,22 @@ concurrency:
 jobs:
   test:
     # Only github/needs/strategy/matrix/vars/inputs are available here; the
-    # runner context is not, and using it makes GitHub reject the file.
-    name: Racket ${{ matrix.racket }} on ${{ matrix.os }}
+    # runner context is not, and using it makes GitHub reject the file. A
+    # label is carried alongside the runner labels so the name stays readable.
+    name: Racket ${{ matrix.racket }} on ${{ matrix.os.label }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        os: [[self-hosted, linux, x64], macos-vmpal, [self-hosted, windows, x64]]
+        os:
+          - label: Linux
+            runs-on: [self-hosted, linux, x64]
+          - label: macOS
+            runs-on: macos-vmpal
+          - label: Windows
+            runs-on: [self-hosted, windows, x64]
         racket: ["9.0", "9.3"]
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.os.runs-on }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Use the Racket preinstalled on the shared runner
