@@ -17,7 +17,9 @@ concurrency:
 
 jobs:
   test:
-    name: Racket ${{ matrix.racket }} on ${{ runner.os }}
+    # Only github/needs/strategy/matrix/vars/inputs are available here; the
+    # runner context is not, and using it makes GitHub reject the file.
+    name: Racket ${{ matrix.racket }} on ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -41,6 +43,16 @@ jobs:
           if [ -d "$HOME/tools/openssl/bin" ]; then
             echo "$HOME/tools/openssl/bin" >> "$GITHUB_PATH"
           fi
+      # The runner's Racket installation persists between jobs; drop both the
+      # dependency and the package of an earlier run so they are installed fresh.
+      - name: Remove packages left by an earlier run
+        shell: bash
+        run: |
+          for scope in installation user; do
+            for pkg in jose oidc-client; do
+              raco pkg uninstall --force --batch --no-setup --scope "$scope" "$pkg" 2>/dev/null || true
+            done
+          done
       - name: Install jose dependency
         # jose is registered on the catalog; the git URL pins the build
         # even before the next index snapshot includes it.
