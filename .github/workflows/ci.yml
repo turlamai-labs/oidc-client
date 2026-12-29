@@ -2,8 +2,10 @@ name: CI
 
 on:
   push:
+    paths-ignore: ["README.md", "README.zh-CN.md"]
     branches: [main]
   pull_request:
+    paths-ignore: ["README.md", "README.zh-CN.md"]
 
 permissions:
   contents: read
@@ -17,30 +19,22 @@ concurrency:
 
 jobs:
   test:
-    name: Racket ${{ matrix.racket }} on ${{ runner.os }}
+    name: Racket ${{ matrix.racket }} on ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        os: [[self-hosted, linux, x64], macos-vmpal, [self-hosted, windows, x64]]
+        os: [ubuntu-latest, macos-latest, windows-latest]
         racket: ["9.0", "9.3"]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: Use the Racket preinstalled on the shared runner
-        shell: bash
-        run: |
-          # Racket is preinstalled on every shared self-hosted runner.
-          version="${{ matrix.racket }}"
-          case "$version" in stable|current) version=9.3 ;; esac
-          echo "$HOME/tools/racket-$version/bin" >> "$GITHUB_PATH"
-          if [ -d "$HOME/tools/cmake/CMake.app/Contents/bin" ]; then
-            echo "$HOME/tools/cmake/CMake.app/Contents/bin" >> "$GITHUB_PATH"
-          fi
-          # The system openssl is LibreSSL without Ed25519.
-          if [ -d "$HOME/tools/openssl/bin" ]; then
-            echo "$HOME/tools/openssl/bin" >> "$GITHUB_PATH"
-          fi
+      - uses: Bogdanp/setup-racket@2466913449df77df2bad149d1f2fc4e1ea4795dd # v1.15
+        with:
+          architecture: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
+          distribution: full
+          variant: CS
+          version: ${{ matrix.racket }}
       - name: Install jose dependency
         # jose is registered on the catalog; the git URL pins the build
         # even before the next index snapshot includes it.
@@ -53,5 +47,5 @@ jobs:
         run: racket examples/oidc-client-quickstart.rkt
       - name: Build documentation
         # Documentation is platform independent; retain Racket 9.0 + 9.3 checks.
-        if: runner.os == 'Linux'
+        if: matrix.os == 'ubuntu-latest'
         run: raco setup --doc-index --check-pkg-deps --pkgs oidc-client
