@@ -12,15 +12,27 @@
 (provide
  (contract-out
   [http-getter/c contract?]
+  [http-poster/c contract?]
   [max-document-bytes exact-positive-integer?]
   [default-http-timeout positive?]
   [http-get (-> string? (values exact-positive-integer? (listof string?) bytes?))]
+  [http-post
+   (->* (string? (listof (cons/c symbol? string?)))
+        ((listof string?))
+        (values exact-positive-integer? (listof string?) bytes?))]
   [header-ref (-> (listof string?) string? (or/c string? #f))]
   [call-with-deadline
    (-> symbol? positive? (-> any) any)]))
 
 (define http-getter/c
   (-> string? (values exact-positive-integer? (listof string?) bytes?)))
+
+;; Token endpoints take form-encoded POSTs; the poster shares the
+;; getter's response shape so callers treat both uniformly.
+(define http-poster/c
+  (->* (string? (listof (cons/c symbol? string?)))
+       ((listof string?))
+       (values exact-positive-integer? (listof string?) bytes?)))
 
 (define max-document-bytes (* 1024 1024))
 
@@ -43,6 +55,59 @@
         (port->bytes (make-limited-input-port port (add1 max-document-bytes))))
       (lambda () (close-input-port port))))
   (values status (cdr lines) body))
+
+;; Default poster: no redirects, bounded body, same status/header
+;; parsing as the getter. Fields are form-encoded (RFC 6749 section
+;; 4.1.3 token requests); callers pass extra raw header lines (for
+;; example a Basic client authentication header).
+(define (http-post url fields [extra-headers '()])
+  (define data
+    (string->bytes/utf-8
+     (string-join
+      (for/list ([f (in-list fields)])
+        (format "~a=~a"
+                (form-url-encode (symbol->string (car f)))
+                (form-url-encode (cdr f))))
+      "&")))
+  (define headers
+    (list* (format "Content-Type: application/x-www-form-urlencoded")
+           (format "Content-Length: ~a" (bytes-length data))
+           extra-headers))
+  ;; post-impure-port yields the status line and headers inline and
+  ;; does not follow redirects; split them off before reading body.
+  (define port (post-impure-port (string->url url) data headers))
+  (define lines
+    (let loop ([acc '()])
+      (define l (read-line port))
+      (if (or (eof-object? l) (string=? (string-trim l) ""))
+          (reverse acc)
+          (loop (cons (string-trim l "\r" "\n") acc)))))
+  (define status
+    (string->number (cadr (regexp-match #px"^HTTP/[0-9.]+ ([0-9]{3})" (car lines)))))
+  (define body
+    (dynamic-wind
+      void
+      (lambda ()
+        (port->bytes (make-limited-input-port port (add1 max-document-bytes))))
+      (lambda () (close-input-port port))))
+  (values status (cdr lines) body))
+
+;; RFC 3986 application/x-www-form-urlencoded escaping for values
+;; that may carry base64url or JSON characters.
+(define (form-url-encode s)
+  (define out (open-output-string))
+  (for ([ch (in-string s)])
+    (cond
+      [(or (char<=? #\a ch #\z) (char<=? #\A ch #\Z) (char<=? #\0 ch #\9)
+           (memv ch '(#\- #\_ #\. #\~)))
+       (display ch out)]
+      [(eqv? ch #\space) (display "+" out)]
+      [else
+       (for ([b (in-bytes (string->bytes/utf-8 (string ch)))])
+         (fprintf out "%~a"
+                  (let ([h (string-upcase (number->string b 16))])
+                    (if (= 1 (string-length h)) (string-append "0" h) h))))]))
+  (get-output-string out))
 
 (define (header-ref headers name)
   (for/or ([h (in-list headers)])

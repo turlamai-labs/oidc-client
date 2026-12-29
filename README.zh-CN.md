@@ -2,7 +2,7 @@
 
 Racket 的 OpenID Connect 依赖方客户端:issuer 校验、提供方元数据发现、JWKS 处理、带 PKCE 的授权码流程、CLI 设备授权与 ID-token 校验,对接任何符合标准的 OIDC 提供方。
 
-状态:预发布(0.2 提供 issuer 校验与提供方元数据发现;JWKS/流程/令牌校验按切片推进)。尚未发布到 Racket 包目录,从本仓库安装。Racket 9.0+,无系统依赖。密码学原语来自配套的 [jose](https://github.com/turlamai-labs/jose) 包。
+状态:预发布(0.4 提供 issuer 校验、提供方元数据发现、带轮换缓存的 JWKS、授权码+PKCE 流程与 ID 令牌校验)。尚未发布到 Racket 包目录,从本仓库安装。Racket 9.0+,无系统依赖。密码学原语来自配套的 [jose](https://github.com/turlamai-labs/jose) 包。
 
 ## 安装
 

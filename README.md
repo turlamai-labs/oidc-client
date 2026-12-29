@@ -2,7 +2,7 @@
 
 OpenID Connect relying-party client for Racket: issuer validation, provider metadata discovery, JWKS handling, the authorization-code flow with PKCE, device authorization for CLIs, and ID-token validation — against any conformant OIDC provider.
 
-Status: pre-release (0.2 ships issuer validation and provider metadata discovery; JWKS/flows/token validation land slice by slice). Not yet published on the Racket package catalog; install from this repository. Racket 9.0+; no system dependencies. Cryptographic primitives come from the companion [jose](https://github.com/turlamai-labs/jose) package.
+Status: pre-release (0.4 ships issuer validation, provider metadata discovery, JWKS with rotation caching, authorization-code + PKCE flows, and ID-token validation). Not yet published on the Racket package catalog; install from this repository. Racket 9.0+; no system dependencies. Cryptographic primitives come from the companion [jose](https://github.com/turlamai-labs/jose) package.
 
 ## Install
 

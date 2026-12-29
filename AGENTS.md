@@ -16,6 +16,8 @@ later by the family IdP with an issuer-URL change only.
 
 - `oidc-client/issuer.rkt` — issuer validation (Discovery §4, BCP 212 §3)
 - `oidc-client/discovery.rkt` — well-known URL, document validation (issuer match, required fields), explicit fetch with injectable getter; `exn:fail:oidc` problem symbols
+- `oidc-client/authorization.rkt` — authorization-code + PKCE (RFC 6749 4.1/4.6, RFC 7636): request URL with S256 challenge, code exchange, refresh; injectable poster
+- `oidc-client/id-token.rkt` — OIDC Core 3.1.3.7 validation: signature via jose, iss/aud/azp, exp/iat/nbf with clock skew, nonce
 - `oidc-client/main.rkt` — public re-exports; modules land slice by slice
 - `oidc-client-test/` — behavior fixtures (positive and per-rule negative)
 - `oidc-client-doc/` — Scribble manual
