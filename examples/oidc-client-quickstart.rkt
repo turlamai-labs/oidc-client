@@ -3,7 +3,8 @@
 ;; Committed quickstart; CI runs this file verbatim. It never touches
 ;; the network: discovery is shown on a parsed document.
 
-(require json oidc-client)
+(require racket/string rackunit
+ json oidc-client)
 
 (printf "family issuer valid: ~a\n" (valid-issuer? "https://id.jrtx.site"))
 (printf "checked: ~a\n" (check-issuer "https://id.jrtx.site"))
@@ -36,5 +37,20 @@
                      (error 'quickstart "expected an issuer-mismatch problem")))])
   (parse-provider-metadata (hash-set metadata-document 'issuer "https://evil.example.com") issuer)
   (error 'quickstart "issuer mismatch should be rejected"))
+
+;; PKCE (RFC 7636): verifier draw + appendix B challenge vector.
+(define verifier "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")
+(unless (string=? (pkce-challenge verifier)
+                  "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
+  (error 'quickstart "PKCE S256 vector mismatch"))
+(check-pred code-verifier? (make-code-verifier))
+
+;; Authorization redirect shape (offline).
+(define redirect
+  (authorization-request-url
+   "https://id.example.com/authorize" "client-1" "https://rp.example/cb"
+   #:state "s1" #:nonce "n1" #:code-verifier verifier))
+(unless (string-contains? redirect "code_challenge_method=S256")
+  (error 'quickstart "authorization URL must carry the S256 method"))
 
 (displayln "quickstart ok")
