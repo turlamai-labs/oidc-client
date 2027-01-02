@@ -2,12 +2,12 @@
 
 Racket 的 OpenID Connect 依赖方客户端:issuer 校验、提供方元数据发现、JWKS 处理、带 PKCE 的授权码流程、CLI 设备授权与 ID-token 校验,对接任何符合标准的 OIDC 提供方。
 
-状态:预发布(0.4 提供 issuer 校验、提供方元数据发现、JWKS 缓存与密钥选择、ID-token 校验;流程按切片推进)。尚未发布到 Racket 包目录,从本仓库安装。Racket 9.0+,无系统依赖。密码学原语与 JWK 解析来自配套的 [jose](https://github.com/turlamai-labs/jose) 包,它同样尚未上包目录,请先安装。
+状态:预发布(0.5 提供 issuer 校验、提供方元数据发现、JWKS 缓存与密钥选择、ID-token 校验、keel 结构化错误边界;流程按切片推进)。尚未发布到 Racket 包目录,从本仓库安装。Racket 9.0+,无系统依赖。密码学原语与 JWK 解析来自配套的 [jose](https://github.com/turlamai-labs/jose) 包,结构化错误来自 [keel](https://github.com/turlamai-labs/keel),两者都尚未上包目录,请先安装。
 
 ## 安装
 
 ```sh
-raco pkg install --auto https://github.com/turlamai-labs/jose.git
+raco pkg install --auto https://github.com/turlamai-labs/jose.git https://github.com/turlamai-labs/keel.git
 raco pkg install https://github.com/turlamai-labs/oidc-client.git
 ```
 
@@ -41,6 +41,8 @@ raco pkg install https://github.com/turlamai-labs/oidc-client.git
 ```
 
 提供方元数据或 ID-token 不满足规则时,`discover-issuer` 与 `verify-id-token` 抛出带 problem symbol 的 `exn:fail:oidc`(如 `'issuer-mismatch`、`'missing-field`、`'signature`、`'expired`);可用 `#:get` 注入自己的 HTTP getter,用 `#:algorithms` 放宽令牌算法白名单(默认 `'(RS256)`)。
+
+操作层(CLI、MCP、GUI)返回 keel 值而不是让异常冒出:`(require oidc-client/keel)`,把调用包进 `with-keel-errors`。每个 problem symbol 对应一个可移植的 `err-<problem>` 错误码(如 `"err-issuer-mismatch"`),错误的 data map 以 keel 值携带 `problem` 与 `detail`。
 
 可执行版本见 [examples/oidc-client-quickstart.rkt](examples/oidc-client-quickstart.rkt),CI 每次推送都会运行。
 

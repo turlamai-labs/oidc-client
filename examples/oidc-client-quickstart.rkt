@@ -3,7 +3,7 @@
 ;; Committed quickstart; CI runs this file verbatim. It never touches
 ;; the network: discovery is shown on a parsed document.
 
-(require json jose oidc-client)
+(require json jose keel oidc-client oidc-client/keel)
 
 (printf "family issuer valid: ~a\n" (valid-issuer? "https://id.jrtx.site"))
 (printf "checked: ~a\n" (check-issuer "https://id.jrtx.site"))
@@ -91,5 +91,17 @@
   (verify-id-token id-token-string issuer client-id oct-keys
                    #:algorithms '(HS256) #:now (lambda () now) #:nonce "other")
   (error 'quickstart "a wrong nonce should be rejected"))
+
+;; Operation layers return keel values: each problem symbol maps onto an
+;; err-<problem> code with problem/detail in the data map.
+(define outcome
+  (with-keel-errors
+   (lambda () (verify-id-token id-token-string issuer client-id oct-keys
+                               #:algorithms '(HS256) #:now (lambda () now) #:nonce "other"))))
+(unless (and (app-error? outcome) (string=? (app-error-code outcome) "err-nonce-mismatch"))
+  (error 'quickstart "a wrong nonce should come back as err-nonce-mismatch"))
+(printf "keel error: ~a ~a\n" (app-error-code outcome) (hash-ref (app-error-data outcome) "problem"))
+(unless (eq? (with-keel-errors (lambda () 'passed)) 'passed)
+  (error 'quickstart "the boundary should pass a success value through"))
 
 (displayln "quickstart ok")

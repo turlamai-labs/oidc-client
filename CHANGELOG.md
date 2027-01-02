@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.5
+
+- Keel-structured errors (`oidc-client/keel`): `oidc-problem-code` maps
+  each problem symbol onto a portable `err-<problem>` code (the vernier
+  precedent), `oidc-error->app-error` turns an `exn:fail:oidc` into a
+  keel `app-error` whose data map carries `problem` and `detail` as keel
+  values, `app-error-problem` maps a code back, and `with-keel-errors`
+  is the operation-layer boundary (returns the value or the error;
+  contract violations still raise). Unknown failures become
+  `err-internal`.
+- `oidc-problems` / `oidc-problem?` exported from `error.rkt`; the
+  problem contract is built from that one list.
+- `keel` is now a dependency; CI installs it from GitHub until it
+  reaches the package catalog.
+- Tests: 346 checks (79 on the keel boundary, including keel
+  encode/decode round-trips of the error data).
+
 ## 0.4
 
 - ID-token validation: `verify-id-token` checks the protected header
