@@ -1,6 +1,6 @@
 #lang scribble/manual
 
-@(require (for-label oidc-client net/url json jose))
+@(require (for-label oidc-client oidc-client/keel net/url json jose keel))
 
 @title{oidc-client: an OpenID Connect relying party for Racket}
 
@@ -174,8 +174,17 @@ Every failure in this package raises @racket[exn:fail:oidc], an
 @racket[problem] names the rule that failed; @racket[detail] carries
 the offending value (the document issuer, the field name, the HTTP
 status code, the deadline, or @racket[#f]). The problem symbols are
-part of the public contract and will map onto @litchar{keel} error
-codes when that integration lands.
+part of the public contract; @secref["keel-errors"] maps them onto
+@litchar{keel} error codes.
+
+@defthing[oidc-problems (listof oidc-problem/c)]{
+Every problem symbol this package raises.}
+
+@defthing[oidc-problem/c contract?]{
+The flat contract on problem symbols (one of @racket[oidc-problems]).}
+
+@defproc[(oidc-problem? [v any/c]) boolean?]{
+Recognizes a problem symbol.}
 
 Transport (@racket[fetch-discovery-document], @racket[jwks-client-refresh!]):
 @itemize[
@@ -277,9 +286,134 @@ refetch) or @racket['ambiguous-kid] when the choice is not unique.
                          [cached (listof jwk?)])]
 The caller-owned cache; the other fields are configuration. Accessors
 are for inspection; use the functions above to fetch and select.}
+
+@section[#:tag "id-token"]{ID-token validation}
+
+@defproc[(verify-id-token [token string?] [issuer string?] [client-id string?]
+                          [keys jwks-client?]
+                          [#:algorithms algorithms (listof symbol?) '(RS256)]
+                          [#:clock-skew-seconds clock-skew-seconds exact-nonnegative-integer? 60]
+                          [#:now now clock/c current-seconds]
+                          [#:nonce nonce (or/c string? #f) #f])
+         id-token?]{
+
+Verifies a compact ID-token the way OpenID Connect Core 1.0 section
+3.1.3.7 requires, in this order:
+
+@itemize[
+@item{The protected header carries no @litchar{crit} and no
+@litchar{b64} other than @racket[#true], and its @litchar{alg} is in
+@racket[algorithms]. The check runs before any key is looked up, so a
+token can never steer key selection with an algorithm. @racket['none]
+is refused even when listed.}
+@item{The key is selected from @racket[keys] by @litchar{kid} and the
+algorithm, and the signature verifies against it.}
+@item{The payload is a JSON object with @litchar{iss} equal to
+@racket[issuer], @litchar{aud} (string or array of strings) containing
+@racket[client-id], and, when @litchar{azp} is present, @litchar{azp}
+equal to @racket[client-id]. An audience array with several entries
+requires @litchar{azp}.}
+@item{@litchar{exp} is required and @racket[now] is earlier than
+@litchar{exp} plus @racket[clock-skew-seconds]; @litchar{nbf} and
+@litchar{iat}, when present, are not later than @racket[now] plus the
+skew. NumericDate fractions are floored.}
+@item{@litchar{sub} is a non-empty string. When @racket[nonce] is given
+the @litchar{nonce} claim must equal it.}
+]
+
+The default allow-list is @racket['(RS256)]; pass @racket[#:algorithms]
+explicitly to accept anything else, and never list @racket['HS256]
+unless the key set is the application's own secret. The clock skew is
+explicit: there is no hidden default beyond the 60 seconds shown, and
+@racket[0] disables it.
+
+@racketblock[
+(define id-token
+  (verify-id-token token issuer client-id keys #:nonce expected-nonce))
+(id-token-subject id-token)
+]
+
+@history[#:changed "0.4" @elem{Added.}]}
+
+@defstruct*[id-token ([issuer string?] [subject string?] [audience (listof string?)]
+                      [expires-at exact-integer?] [issued-at (or/c #f exact-integer?)]
+                      [not-before (or/c #f exact-integer?)] [authorized-party (or/c #f string?)]
+                      [nonce (or/c #f string?)] [header jsexpr?] [claims jsexpr?])
+           #:transparent]{
+The verified token. @racket[header] is the protected header and
+@racket[claims] the full claim set as @racket[jsexpr?] hashes keyed by
+symbol; the other fields are the validated claims.
+
+@history[#:changed "0.4" @elem{Added.}]}
+
+ID-token problems (@racket[verify-id-token]):
+@itemize[
+@item{@racket['token-malformed]: not a compact JWS, not a JSON object
+payload, or a header without a string @litchar{alg} (detail: the
+jose reason or a description).}
+@item{@racket['unsupported-header]: @litchar{crit} or a non-default
+@litchar{b64}.}
+@item{@racket['alg-not-allowed]: the algorithm is not in
+@racket[#:algorithms] (detail: the alg).}
+@item{@racket['signature]: the signature does not verify (detail: the
+jose reason).}
+@item{@racket['issuer-mismatch] (detail: the token issuer),
+@racket['audience-mismatch] (detail: the client id),
+@racket['azp-mismatch] (detail: the azp).}
+@item{@racket['missing-claim] (detail: the claim name),
+@racket['invalid-claim] (detail: the claim name).}
+@item{@racket['expired], @racket['not-yet-valid],
+@racket['issued-in-future] (detail: the claim value).}
+@item{@racket['nonce-mismatch].}
+@item{@racket['unknown-kid], @racket['ambiguous-kid],
+@racket['jwks-empty]: key selection failed as above.}
+]}
+
+@section[#:tag "keel-errors"]{Keel-structured errors}
+
+The library raises @racket[exn:fail:oidc]; operation layers (CLI, MCP,
+GUI) return @litchar{keel} values. @racket[oidc-client/keel] is the
+boundary: every problem symbol maps one to one onto a portable
+@litchar{err-<problem>} code (the vernier precedent), the message is
+the exception message and the data map carries @litchar{"problem"} and
+@litchar{"detail"} as keel values (symbols become strings, @racket[#f]
+becomes keel null).
+
+@defmodule[oidc-client/keel]
+
+@defproc[(oidc-problem-code [problem oidc-problem/c]) app-error-code?]{
+
+The keel code for a problem symbol: @racket['issuer-mismatch] is
+@litchar{"err-issuer-mismatch"}.}
+
+@defproc[(app-error-problem [error app-error?]) (or/c oidc-problem/c #f)]{
+
+The problem behind a keel error made by this module; @racket[#f] for
+codes owned by other packages (@litchar{"err-internal"} included).}
+
+@defproc[(oidc-error->app-error [e exn:fail:oidc?]) app-error?]{
+
+Builds the keel error for an @racket[exn:fail:oidc].}
+
+@defproc[(internal-error->app-error [e exn:fail?]) app-error?]{
+
+Builds @litchar{"err-internal"} for a failure outside this package's
+taxonomy; the data carries nothing a protocol could act on.}
+
+@defproc[(with-keel-errors [thunk (-> any)]) any/c]{
+
+Runs @racket[thunk] and returns its value, or the keel error for a
+failure. Contract violations stay exceptions: they report a caller
+bug, not a condition a client can handle.
+
+@racketblock[
+(with-keel-errors (lambda () (discover-issuer issuer)))
+;; => provider-metadata, or (app-error "err-network" "..." (hash ...))
+]
+
+@history[#:changed "0.5" @elem{Added.}]}
+
 @section{Roadmap}
 
-Later slices add ID-token verification (claims and signature via
-@litchar{jose}), the authorization-code + PKCE flow (web redirect,
-native loopback, CLI device flow), and @litchar{keel}-structured
-errors.
+Later slices add the authorization-code + PKCE flow (web redirect,
+native loopback, CLI device flow).

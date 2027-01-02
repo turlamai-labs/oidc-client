@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.5
+
+- Keel-structured errors (`oidc-client/keel`): `oidc-problem-code` maps
+  each problem symbol onto a portable `err-<problem>` code (the vernier
+  precedent), `oidc-error->app-error` turns an `exn:fail:oidc` into a
+  keel `app-error` whose data map carries `problem` and `detail` as keel
+  values, `app-error-problem` maps a code back, and `with-keel-errors`
+  is the operation-layer boundary (returns the value or the error;
+  contract violations still raise). Unknown failures become
+  `err-internal`.
+- `oidc-problems` / `oidc-problem?` exported from `error.rkt`; the
+  problem contract is built from that one list.
+- `keel` is now a dependency; CI installs it from GitHub until it
+  reaches the package catalog.
+- Tests: 346 checks (79 on the keel boundary, including keel
+  encode/decode round-trips of the error data).
+
+## 0.4
+
+- ID-token validation: `verify-id-token` checks the protected header
+  (no `crit`, no non-default `b64`, `alg` in an explicit allow-list that
+  defaults to `'(RS256)`, `none` refused even when listed) before any
+  key lookup, selects the key by kid/alg through the JWKS client,
+  verifies the signature with `jose`, then binds `iss`, `aud`/`azp`,
+  `exp`/`nbf`/`iat` with an explicit `#:clock-skew-seconds` (default
+  60), `sub` and the optional nonce. Returns an `id-token` struct with
+  the validated claims, header and full claim set.
+- New problem symbols for token failures: `token-malformed`,
+  `unsupported-header`, `alg-not-allowed`, `signature`,
+  `audience-mismatch`, `azp-mismatch`, `expired`, `not-yet-valid`,
+  `issued-in-future`, `nonce-mismatch`, `missing-claim`, `invalid-claim`.
+- Tests: 267 checks (77 on ID tokens, signed offline with `jose`).
+
 ## 0.3
 
 - JWKS handling: `make-jwks-client` owns the cache (no global state,
